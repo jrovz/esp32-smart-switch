@@ -4,7 +4,7 @@ Módulo domótico de **1 canal para 120 VAC / 60 Hz** que se instala dentro de u
 
 - con el interruptor de pared de siempre;
 - con un botón táctil en la tapa;
-- de forma remota desde Home Assistant.
+- de forma remota desde una interfaz propia (en desarrollo).
 
 Una pantalla OLED en la tapa muestra el estado de la luz. Es la versión 2 (PLC_ESP32 V2) del proyecto [scholarESP32](https://github.com/jrovz/scholarESP32), rediseñada desde cero para que sea más pequeña, más segura y más fácil de instalar.
 
@@ -23,7 +23,7 @@ Una pantalla OLED en la tapa muestra el estado de la luz. Es la versión 2 (PLC_
 | **Control de carga** | Relé Omron G5NB de 5 A a 120 VAC (600 W resistivos) |
 | **Interruptor de pared** | Lee el interruptor existente (de palanca o pulsador) en el borne S1 a través de un optoacoplador. Funciona **sin WiFi**: la lógica corre en el propio ESP32 |
 | **Tapa con pantalla y botón** | OLED de 0,96" con el estado, la hora y la señal WiFi. Botón táctil (TTP223) detrás del plástico: un toque alterna la luz y un toque largo enciende la pantalla. LED de estado. La pantalla se apaga sola a los 30 s |
-| **Home Assistant** | API nativa de ESPHome cifrada, actualización OTA y punto de acceso de respaldo |
+| **Control remoto** | Firmware propio en ESP-IDF; la interfaz de red (WiFi, app propia y OTA) está en desarrollo. La tabla de particiones ya reserva dos ranuras OTA |
 | **Memoria de estado** | Recupera el último estado del relé tras un corte de luz (configurable) |
 | **Programación y depuración** | USB-C vertical (USB-Serial-JTAG nativo del ESP32-C6), con protección ESD |
 | **Conectividad** | ESP32-C6: WiFi 6 a 2,4 GHz, Bluetooth LE y 802.15.4 (Thread/Zigbee para una futura versión con Matter) |
@@ -91,7 +91,18 @@ El script [`gen_tapa.py`](hardware/tapa/gen_tapa.py) (Blender) genera los STL. C
 
 ### Firmware
 
-Usa [ESPHome](https://esphome.io) con el framework ESP-IDF; la configuración está en [`firmware/plc_esp32_v2.yaml`](firmware/plc_esp32_v2.yaml). El interruptor de pared y el botón de la tapa alternan el relé con automatizaciones locales, así que funcionan sin red ni Home Assistant.
+Firmware propio en **ESP-IDF v6.1** (C, FreeRTOS), en [`firmware/`](firmware/). El interruptor de pared y el botón de la tapa actúan en local, sin red. La configuración antigua de ESPHome queda como referencia en [`firmware/legacy_esphome/`](firmware/legacy_esphome/).
+
+| Módulo | Función |
+|---|---|
+| [`board.h`](firmware/main/board.h) | Pines (debe coincidir con la especificación §6) |
+| [`relay.c`](firmware/main/relay.c) | Relé en bajo desde el primer instante del arranque; LED de la tapa y latido del LED de la placa |
+| [`inputs.c`](firmware/main/inputs.c) + [`input_logic.c`](firmware/main/input_logic.c) | Muestreo cada 5 ms con antirrebote. S1 en modo palanca o pulsador; toque corto o largo en la tapa. Pull-down interno en GPIO14 para que no flote sin la tapa |
+| [`state_store.c`](firmware/main/state_store.c) | Estado del relé en NVS, guardado 3 s después del último cambio |
+| [`ui.c`](firmware/main/ui.c) | OLED SSD1306 con LVGL 9; se apaga sola y el equipo sigue funcionando si la pantalla no responde |
+| [`app_main.c`](firmware/main/app_main.c) | Tarea de control (única que cambia el relé), cola de eventos y watchdog |
+
+Las opciones (tipo de interruptor, estado al arrancar, tiempos) están en `idf.py menuconfig` → *PLC_ESP32 V2*. La lógica de entradas tiene tests que corren en el PC: `make -C firmware/test/host`.
 
 ## Asignación de pines (ESP32-C6-MINI-1)
 
@@ -116,7 +127,7 @@ esp32-smart-switch/
 │   ├── scripts/                 gen_schematic.py, build_pcb.py
 │   ├── fab/                     Gerbers + taladros (zip), BOM y posiciones
 │   └── tapa/                    gen_tapa.py y STL de la tapa
-├── firmware/                    ESPHome (plc_esp32_v2.yaml, secrets.example.yaml)
+├── firmware/                    firmware propio ESP-IDF (main/, test/host/) y legacy_esphome/
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
@@ -138,9 +149,13 @@ esp32-smart-switch/
 
 **Instalar el firmware:**
 
+Requiere ESP-IDF v6.1 (instalado con [EIM](https://docs.espressif.com/projects/idf-im-ui/en/latest/)). Graba con la red desconectada.
+
 ```bash
-cp firmware/secrets.example.yaml firmware/secrets.yaml   # completa WiFi y claves
-esphome run firmware/plc_esp32_v2.yaml                   # primera vez por USB-C; luego OTA
+source ~/.espressif/tools/activate_idf_v6.1.1.sh
+cd firmware
+idf.py build
+idf.py -p /dev/ttyACM0 flash monitor     # por el USB-C de la placa
 ```
 
 **Regenerar el diseño** (KiCad 10.0.8 AppImage, Freerouting 2.5.0 y Java 25):
@@ -172,8 +187,9 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - [x] Especificación, cálculos y registro de decisiones
 - [x] Esquemático y PCB (rev. 4) con ERC y DRC limpios, y auditoría
 - [x] Tapa imprimible y animación del montaje
-- [x] Configuración de ESPHome
-- [ ] Compilar y probar el firmware en una placa de desarrollo ESP32-C6
+- [x] Firmware propio ESP-IDF: relé, S1, botón de la tapa, OLED y NVS (compila; tests de lógica en el PC)
+- [ ] Probar el firmware en una placa de desarrollo ESP32-C6
+- [ ] Interfaz de red propia: WiFi con aprovisionamiento, control remoto y OTA
 - [ ] Simular la entrada S1 en ngspice
 - [ ] Fabricar el prototipo y ejecutar el plan de pruebas (térmica, 5 A, rango de 108 a 132 V)
 - [ ] V2.1: medición de energía, conmutación en cruce por cero y Matter

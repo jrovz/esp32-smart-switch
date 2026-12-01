@@ -1,0 +1,66 @@
+menu "PLC_ESP32 V2"
+
+    choice APP_S1_MODE
+        prompt "Tipo de interruptor de pared en S1"
+        default APP_S1_MODE_TOGGLE
+        help
+            Palanca: cada cambio de posición alterna la luz.
+            Pulsador: solo la pulsación (no la liberación) alterna la luz.
+
+        config APP_S1_MODE_TOGGLE
+            bool "Interruptor de palanca"
+        config APP_S1_MODE_PUSH
+            bool "Pulsador (timbre)"
+    endchoice
+
+    config APP_S1_DEBOUNCE_MS
+        int "Antirrebote de S1 (ms)"
+        range 20 500
+        default 50
+        help
+            Tiempo que S1 debe mantenerse estable. El filtro RC de la placa (47 k + 1 uF)
+            ya suaviza el rizado de 120 Hz del optoacoplador.
+
+    choice APP_RESTORE
+        prompt "Estado del relé al arrancar"
+        default APP_RESTORE_LAST
+
+        config APP_RESTORE_LAST
+            bool "Restaurar el último estado"
+        config APP_RESTORE_OFF
+            bool "Siempre apagado"
+        config APP_RESTORE_ON
+            bool "Siempre encendido"
+    endchoice
+
+    config APP_TAPA_BTN_ACTIVE_HIGH
+        bool "Botón de la tapa activo en alto (TTP223)"
+        default y
+        help
+            Sí: módulo TTP223 de fábrica; se activa el pull-down interno para que la entrada
+            no flote si la tapa está desconectada.
+            No: pulsador mecánico a GND; se activa el pull-up interno.
+
+    config APP_BTN_DEBOUNCE_MS
+        int "Antirrebote del botón de la tapa (ms)"
+        range 5 200
+        default 20
+
+    config APP_BTN_LONG_MS
+        int "Duración del toque largo (ms)"
+        range 300 5000
+        default 600
+        help
+            Un toque más corto alterna la luz; uno más largo solo enciende la pantalla.
+
+    config APP_OLED_ENABLE
+        bool "Usar la OLED SSD1306 de la tapa"
+        default y
+
+    config APP_SCREEN_TIMEOUT_S
+        int "Apagado automático de la pantalla (s)"
+        depends on APP_OLED_ENABLE
+        range 5 600
+        default 30
+
+endmenu
