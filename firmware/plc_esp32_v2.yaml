@@ -1,0 +1,178 @@
+# PLC_ESP32 V2 (rev. 4) — módulo de 1 canal 120 VAC con tapa OLED + botón táctil
+# Pines: única fuente de verdad en docs/V2_especificacion_tecnica.md §6
+#
+#   GPIO2  RELAY_DRV   salida  relé K1 (pull-down externo 100 k)
+#   GPIO3  SW_IN       entrada interruptor de pared S1 vía optoacoplador, activa en bajo
+#   GPIO22 LED_STATUS  salida  LED verde en la placa
+#   GPIO6  I2C_SDA     J3.3 -> OLED SSD1306 (pull-up 4k7 en placa)
+#   GPIO7  I2C_SCL     J3.4
+#   GPIO14 TAPA_BTN    J3.5 -> salida del TTP223 (activa en alto) o pulsador a GND
+#   GPIO18 TAPA_LED    J3.6 -> LED de la tapa (con su resistencia en la tapa)
+#
+# Secretos en secrets.yaml (no versionar): wifi_ssid, wifi_password, api_key, ota_password
+
+substitutions:
+  name: plc-esp32-v2
+  friendly_name: "Interruptor V2"
+  # TTP223 de fábrica: salida en alto al tocar -> false. Pulsador mecánico a GND -> true
+  btn_inverted: "false"
+  btn_pullup: "false"
+  screen_timeout: 30s
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: wake_screen
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${name}-config"
+
+captive_portal:
+
+# ---------------------------------------------------------------- tiempo
+time:
+  - platform: homeassistant
+    id: ha_time
+  - platform: sntp
+    id: sntp_time
+
+# ---------------------------------------------------------------- relé y LEDs
+output:
+  - platform: gpio
+    id: out_tapa_led
+    pin: GPIO18
+
+switch:
+  - platform: gpio
+    id: relay
+    name: "Luz"
+    pin: GPIO2
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - output.turn_on: out_tapa_led
+      - script.execute: wake_screen
+    on_turn_off:
+      - output.turn_off: out_tapa_led
+      - script.execute: wake_screen
+
+status_led:
+  pin: GPIO22
+
+# ---------------------------------------------------------------- entradas
+binary_sensor:
+  # Interruptor de pared en S1 (palanca o pulsador): cada cambio alterna la carga.
+  # Funciona sin WiFi ni Home Assistant (RF-2).
+  - platform: gpio
+    id: wall_switch
+    name: "Interruptor de pared"
+    pin:
+      number: GPIO3
+      inverted: true            # pull-up externo 47 k; opto conduce -> bajo
+    filters:
+      - delayed_on_off: 50ms
+    on_state:
+      - switch.toggle: relay
+
+  # Botón táctil de la tapa: un toque alterna, toque largo solo enciende la pantalla
+  - platform: gpio
+    id: tapa_btn
+    name: "Botón de la tapa"
+    pin:
+      number: GPIO14
+      inverted: ${btn_inverted}
+      mode:
+        input: true
+        pullup: ${btn_pullup}
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+    on_click:
+      - min_length: 20ms
+        max_length: 600ms
+        then:
+          - switch.toggle: relay
+      - min_length: 600ms
+        max_length: 5s
+        then:
+          - script.execute: wake_screen
+
+sensor:
+  - platform: wifi_signal
+    id: rssi
+    name: "Señal WiFi"
+    update_interval: 30s
+  - platform: uptime
+    name: "Tiempo encendido"
+
+# ---------------------------------------------------------------- pantalla
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 100kHz          # ESD U5 (hasta 100 pF por línea) + 4k7: t_r ≈ 490 ns > 300 ns de modo rápido
+
+font:
+  - file: "gfonts://Roboto@700"
+    id: f_big
+    size: 22
+  - file: "gfonts://Roboto"
+    id: f_small
+    size: 11
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 1s
+    lambda: |-
+      // Encabezado: hora y señal WiFi
+      auto t = id(ha_time).now().is_valid() ? id(ha_time).now() : id(sntp_time).now();
+      if (t.is_valid()) it.strftime(0, 0, id(f_small), "%H:%M", t);
+      if (id(rssi).has_state()) {
+        int bars = id(rssi).state > -55 ? 4 : id(rssi).state > -67 ? 3 : id(rssi).state > -78 ? 2 : 1;
+        for (int i = 0; i < 4; i++) {
+          int h = 3 + i * 3;
+          if (i < bars) it.filled_rectangle(108 + i * 5, 12 - h, 3, h);
+          else          it.rectangle(108 + i * 5, 12 - h, 3, h);
+        }
+      } else {
+        it.print(127, 0, id(f_small), TextAlign::TOP_RIGHT, "sin red");
+      }
+      it.line(0, 14, 127, 14);
+      // Estado de la carga
+      bool on = id(relay).state;
+      it.print(64, 36, id(f_big), TextAlign::CENTER, on ? "ENCENDIDA" : "APAGADA");
+      it.print(64, 63, id(f_small), TextAlign::BOTTOM_CENTER, "toca para cambiar");
+
+# Apaga la OLED tras ${screen_timeout} sin actividad (alarga la vida del panel)
+script:
+  - id: wake_screen
+    mode: restart
+    then:
+      - lambda: id(oled).turn_on();
+      - delay: ${screen_timeout}
+      - lambda: id(oled).turn_off();

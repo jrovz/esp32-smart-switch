@@ -1,0 +1,33 @@
+# KiCad
+*.kicad_prl
+*.lck
+*-backups/
+fp-info-cache
+\#auto_saved_files\#
+_autosave-*
+*.rpt
+
+# LaTeX (el PDF del informe sí se versiona)
+*.aux
+*.log
+*.toc
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Blender y archivos regenerables de la animación
+*.blend
+*.blend1
+docs/animacion/pcb_v2.glb
+
+# ESPHome
+firmware/secrets.yaml
+firmware/.esphome/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env

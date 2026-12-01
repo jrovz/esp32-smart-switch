@@ -1,0 +1,1392 @@
+% =====================================================================
+%  PLC_ESP32 V2 - Informe técnico de diseño
+%  Compilar:  pdflatex informe_v2.tex  (dos veces, para índice y referencias)
+%  Paquetes:  TeX Live con texlive-latex-extra, texlive-lang-spanish,
+%             texlive-science, texlive-pictures
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,longtable,multirow,array}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{pdflscape}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[per-mode=symbol]{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={.}, group-minimum-digits=5}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!60!black,citecolor=blue!50!black,
+  pdftitle={PLC\_ESP32 V2 - Informe técnico de diseño},pdfauthor={Juan Felipe Rodríguez Valencia}}
+
+\graphicspath{{figuras/}}
+
+% ---------- utilidades -------------------------------------------------
+\newcommand{\net}[1]{\texttt{\detokenize{#1}}}          % nombre de red
+\newcommand{\pieza}[1]{\textsf{#1}}                      % número de parte
+\newcommand{\verif}{\textsuperscript{\textcolor{orange!80!black}{\bfseries(!)}}}  % valor por verificar
+\definecolor{hv}{RGB}{190,30,30}
+\definecolor{lv}{RGB}{30,70,170}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small PLC\_ESP32 V2 --- Informe técnico de diseño}
+\fancyhead[R]{\small Rev.~0.4}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+
+\setlist{itemsep=2pt,topsep=4pt}
+
+% =====================================================================
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{2.5cm}
+  {\LARGE\bfseries Módulo domótico PLC\_ESP32 V2\par}
+  \vspace{0.4cm}
+  {\Large Informe técnico de diseño\par}
+  \vspace{0.3cm}
+  {\large Rediseño y miniaturización de un actuador WiFi para red de \SI{120}{\volt} / \SI{60}{\hertz}\par}
+  \vspace{2cm}
+  \begin{tabular}{ll}
+    \textbf{Autor:}        & Juan Felipe Rodríguez Valencia \\
+    \textbf{Revisión:}     & 0.4 (tapa con OLED y botón táctil) \\
+    \textbf{Fecha:}        & 30 de noviembre de 2026 \\
+    \textbf{Repositorio:}  & \url{https://github.com/jrovz/esp32-smart-switch} \\
+    \textbf{Herramientas:} & KiCad 10.0.8, \texttt{kicad-cli}, ESPHome \\
+  \end{tabular}
+  \vfill
+  \begin{minipage}{0.85\textwidth}
+    \small\textbf{Advertencia de seguridad.} Este documento describe un equipo conectado a la red eléctrica.
+    El diseño no está certificado y se destina a uso personal y académico. Toda prueba con tensión de red
+    debe hacerse con transformador de aislamiento, protección diferencial y sin manipular el circuito energizado.
+  \end{minipage}
+  \vspace{1cm}
+\end{titlepage}
+
+\begin{abstract}
+Este informe documenta el rediseño de la tarjeta \emph{PLC\_ESP32.V1}, una placa portadora para un
+módulo de desarrollo ESP32 con dos relés, desarrollada durante la carrera de ingeniería electrónica.
+El objetivo de la versión 2 es un módulo domótico de un canal, alimentado directamente de la red de
+\SI{120}{\volt} / \SI{60}{\hertz}, que quepa en la caja de un interruptor de pared y funcione aun sin
+conexión WiFi. Se analizan los defectos de la V1, se fijan los requisitos y se justifica la elección de
+cada componente con su cálculo: protección de entrada, fuente aislada, regulación, microcontrolador
+ESP32-C6, etapa de relé y entrada optoacoplada para el interruptor existente. También se definen las
+reglas de aislamiento y de ancho de pista para la PCB y se presenta el esquemático implementado en
+KiCad 10, que pasa el ERC sin violaciones, junto con la PCB de dos capas de
+\qtyproduct{50 x 71.5}{\milli\meter} para caja de interruptor 2$\times$4\,'', con USB-C vertical para
+programar y depurar y cuatro agujeros M3 de fijación, que pasa el DRC con
+reglas propias de aislamiento sin errores ni conexiones pendientes. Los valores marcados con
+\verif{} dependen de hojas de datos o de simulación y deben confirmarse antes de fabricar.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Introducción}
+% =====================================================================
+
+La automatización de una vivienda suele empezar por lo más simple: encender y apagar luces de forma
+remota sin perder el interruptor de pared. Los módulos comerciales que hacen esto se instalan detrás
+del interruptor, se alimentan de la misma red que controlan y exponen el relé por WiFi. Este proyecto
+persigue ese mismo objetivo con un diseño propio, abierto y documentado, partiendo de la experiencia de
+la V1.
+
+\subsection{Objetivos}
+\begin{enumerate}
+  \item Controlar una carga de iluminación de hasta \SI{5}{\ampere} a \SI{120}{\volt} (\SI{600}{\watt}).
+  \item Conservar el interruptor de pared como mando local, operativo aunque no haya red WiFi.
+  \item Integrarse con Home Assistant mediante ESPHome y actualizarse por OTA.
+  \item Reducir el tamaño a \qtyproduct{45 x 40}{\milli\meter} o menos, para caber en una caja de pared estándar.
+  \item Separar con claridad la zona de alta tensión (red) de la de baja tensión (MBTS) y documentar las
+        decisiones de seguridad.
+\end{enumerate}
+
+\subsection{Alcance}
+La revisión 2.0 cubre un canal de relé, la entrada del interruptor de pared, la fuente aislada y el
+microcontrolador. Quedan fuera del alcance la medición de energía, la operación sin neutro y la
+conmutación en cruce por cero, que se proponen como trabajo futuro (sección~\ref{sec:futuro}).
+
+% =====================================================================
+\section{Antecedentes: análisis de la versión 1}
+% =====================================================================
+
+\subsection{Descripción de la V1}
+La V1 nació como sistema de monitoreo de un invernadero. El prototipo inicial
+(figura~\ref{fig:v1proto}) usaba una NodeMCU ESP8266, un módulo comercial de dos relés, una pantalla
+OLED, un sensor DHT11 y un RTC. Después se diseñó una PCB de \qtyproduct{90 x 60}{\milli\meter}, dos capas y
+componentes de inserción (figura~\ref{fig:v1pcb}), que alojaba una ESP32-DevKit-V1 sobre pines, dos
+salidas de relé con optoacoplador PC817 y transistor Darlington TIP122, dos entradas de sensor y un
+conector para el RTC. El firmware (Arduino) leía los sensores, activaba el riego según la humedad del
+suelo, programaba las luces por horario y entregaba los datos en JSON por HTTP.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{prototipo_v1.jpg}
+  \caption{Prototipo inicial en placa perforada (ESP8266, relés, OLED, DHT11 y RTC).}
+  \label{fig:v1proto}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{pcb_v1.png}
+  \caption{PCB de la V1 (\emph{PLC\_ESP32.V1}), \qtyproduct{90 x 60}{\milli\meter}, diseñada en KiCad 8.}
+  \label{fig:v1pcb}
+\end{figure}
+
+\subsection{Defectos encontrados}
+La revisión del hardware, el firmware y el esquemático de la V1 (figura~\ref{fig:v1sch} del
+apéndice) arrojó los problemas de la tabla~\ref{tab:defectos}. Cada uno se traduce en una decisión de
+diseño de la V2.
+
+\begin{table}[H]
+\centering
+\caption{Defectos de la V1 y su corrección en la V2.}
+\label{tab:defectos}
+\small
+\begin{tabularx}{\textwidth}{@{}cLL@{}}
+\toprule
+\# & Defecto en la V1 & Corrección en la V2 \\
+\midrule
+1 & Los relés están cableados a GPIO12/13 en la PCB, pero el firmware usa GPIO33/32: con esa placa los relés no conmutan. &
+    Una única tabla de pines (apéndice~\ref{ap:pines}) compartida por el esquemático y el firmware. \\
+2 & GPIO12 es pin de arranque del ESP32 (fija la tensión de la flash); GPIO14 emite PWM durante el arranque. &
+    Los pines de arranque solo se usan para su función (BOOT) o con su polarización recomendada. \\
+3 & El PC817 no aísla nada, porque ambos lados comparten GND y VIN. El TIP122 cae $\approx\SI{1}{\volt}$ en saturación y la bobina de \SI{5}{\volt} recibe $\approx\SI{4}{\volt}$. &
+    MOSFET N de nivel lógico (AO3400A) con caída de milivoltios. \\
+4 & No hay fusible, ni protección contra polaridad inversa o transitorios, ni separación entre alta y baja tensión. &
+    Fusible, varistor, fuente encapsulada aislada y barrera de aislamiento de \SI{6}{\milli\meter} con ranura. \\
+5 & La lógica del riego estaba dentro de la rutina HTTP: sin un cliente conectado, el relé nunca se evaluaba. &
+    Lógica local en el dispositivo (automatizaciones ESPHome), independiente de la red. \\
+6 & El RTC se ajustaba a la hora de compilación en cada arranque. El DHT11 (GPIO4) no tenía conector, y el código usaba un DS1307 (I\textsuperscript{2}C, \SI{5}{\volt}) sobre un conector de tres señales a \SI{3.3}{\volt}. &
+    Se elimina el RTC: la hora llega por SNTP. Los sensores quedan como opción por I\textsuperscript{2}C. \\
+7 & Las credenciales WiFi estaban en el código fuente y en el historial de git. &
+    \texttt{secrets.yaml} fuera de control de versiones y aprovisionamiento por portal cautivo. \\
+8 & Placa de \SI{5400}{\milli\meter\squared}, toda de inserción, con la DevKit montada sobre pines. &
+    Módulo soldado, pasivos SMD y área objetivo de \SI{1800}{\milli\meter\squared}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Requisitos}
+% =====================================================================
+
+\subsection{Requisitos funcionales}
+\begin{description}[style=nextline,leftmargin=1.2cm]
+  \item[RF-1] Encender y apagar una carga de corriente alterna mediante un relé.
+  \item[RF-2] Leer el interruptor de pared (de palanca o pulsador) en el borne S1 y conmutar la carga localmente, aunque no haya WiFi.
+  \item[RF-3] Control remoto mediante la API nativa de ESPHome / Home Assistant, con servidor web local como respaldo.
+  \item[RF-4] Actualización de firmware por OTA.
+  \item[RF-5] LED de estado y botón BOOT accesibles en el banco de pruebas.
+  \item[RF-6] Restaurar el estado del relé tras un corte de energía (configurable).
+  \item[RF-7] Interfaz de tapa por un conector de baja tensión (J3): pantalla OLED I\textsuperscript{2}C, botón táctil y LED.
+  \item[RF-8] El botón de la tapa conmuta la carga en el propio dispositivo, sin red; la pantalla muestra estado, hora y señal WiFi y se apaga sola.
+\end{description}
+
+\subsection{Requisitos eléctricos y mecánicos}
+\begin{table}[H]
+\centering
+\caption{Requisitos eléctricos y mecánicos.}
+\label{tab:req}
+\small
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule
+Parámetro & Valor objetivo \\
+\midrule
+Tensión de red & \SI{120}{\volt} $\pm\SI{10}{\percent}$ (\SIrange{108}{132}{\volt}), \SI{60}{\hertz}. Componentes de potencia aptos para \SI{250}{\volt} como margen. \\
+Carga máxima & \SI{5}{\ampere} resistiva (\SI{600}{\watt}); menor para cargas LED por la corriente de arranque\verif. \\
+Consumo en reposo & $<\SI{0.5}{\watt}$ con el relé apagado y WiFi conectado\verif. \\
+Aislamiento red / MBTS & Lo aporta la fuente encapsulada; en la PCB, distancia de fuga $\geq\SI{6}{\milli\meter}$. \\
+Temperatura & \SIrange{0}{50}{\celsius} de ambiente dentro de la caja. \\
+PCB & 2 capas, FR4 de \SI{1.6}{\milli\meter}, cobre de \SI{35}{\micro\meter} (1 oz). \\
+Dimensiones & Caja rectangular 2$\times$4\,'' (interior $\approx\qtyproduct{53 x 95}{\milli\meter}$): ancho $\leq\SI{50}{\milli\meter}$, altura $\leq\SI{20}{\milli\meter}$; objetivo inicial $\leq\qtyproduct{45 x 40}{\milli\meter}$. \\
+Fijación & 4 agujeros M3 (\O{}\SI{3.2}{\milli\meter}, sin metalizar) en las esquinas. \\
+Programación & USB-C accesible con la tapa retirada. \\
+Conexión & Bornera de tornillo, paso \SI{5.08}{\milli\meter}, \SI{300}{\volt}: 1=N, 2=L\_OUT, 3=L, 4=S1. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Arquitectura del sistema}
+% =====================================================================
+
+El sistema se divide en dos zonas eléctricas (figura~\ref{fig:bloques}). La \textcolor{hv}{zona de alta
+tensión} contiene todo lo que está a potencial de red: borneras, fusible, varistor, entrada de la fuente,
+contactos del relé y lado LED del optoacoplador. La \textcolor{lv}{zona de baja tensión} (MBTS) contiene
+el regulador, el microcontrolador y los drivers.
+
+La barrera de aislamiento solo la atraviesan tres componentes, y cada uno tiene aislamiento propio
+especificado por su fabricante: la fuente AC-DC, el optoacoplador y el relé (entre bobina y contactos).
+Ninguna pista, plano o componente de la PCB cruza la barrera.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.76,transform shape,
+  font=\footnotesize,
+  blk/.style={draw,rounded corners=2pt,minimum height=10mm,text width=27mm,align=center,fill=white},
+  hvb/.style={blk,draw=hv,thick},
+  lvb/.style={blk,draw=lv,thick},
+  ar/.style={-{Stealth[length=2mm]},thick},
+  lab/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+  % columnas: 1-2 alta tensión, 3 fuente (cruza la barrera), 4-5 baja tensión
+  \node[hvb] (term) at (0,0)      {Bornera\\L / N / L\_OUT / S1};
+  \node[hvb] (prot) at (4.2,0)    {Fusible T500mA\\+ varistor 150 VAC};
+  \node[hvb] (sin)  at (0,-2.3)     {R1--R3\\$3\times 39\,\mathrm{k}\Omega$};
+  \node[hvb] (cont) at (4.2,-2.3)   {Contacto del relé\\K1 (13--14)};
+  \node[hvb] (led)  at (0,-4.6)     {LED del opto\\LTV-814S (1--2)};
+  \node[blk,draw=black,thick] (psu) at (8.4,0) {HLK-PM01\\AC-DC aislada};
+  \node[lvb] (ldo)  at (12.6,0)    {LDO\\AP7361C-33E};
+  \node[lvb] (coil) at (12.6,-2.3)   {Bobina K1\\+ AO3400A};
+  \node[lvb] (pt)   at (12.6,-4.6)   {Fototransistor\\LTV-814S (3--4)};
+  \node[lvb] (mcu)  at (17.2,-2.3)  {ESP32-C6\\MINI-1};
+  % conexiones
+  \draw[ar] (term) -- node[lab,above]{L} (prot);
+  \draw[ar] (prot) -- node[lab,above]{L\_F, N} (psu);
+  \draw[ar] (psu) -- node[lab,above]{+5V} (ldo);
+  \draw[ar] (psu.south) |- node[lab,pos=0.4,left]{+5V} (11.9,-1.35) -- (11.9,-1.8);
+  \draw[ar] (ldo.east) -| node[lab,pos=0.3,above]{+3V3} (mcu.north);
+  \draw[ar] (mcu) -- node[lab,above]{RELAY\_DRV} (coil);
+  \draw[{Stealth[length=2mm]}-{Stealth[length=2mm]},thick] (term) -- node[lab,sloped,above]{L / L\_OUT} (cont);
+  \draw[ar] (term) -- node[lab,left]{S1} (sin);
+  \draw[ar] (sin) -- (led);
+  \draw[ar] (pt.east) -| node[lab,pos=0.3,below]{SW\_IN} (mcu.south);
+  \draw[dashed,thick,gray] (cont) -- node[lab,below,pos=0.3]{aislamiento del relé} (coil);
+  \draw[dashed,thick,gray] (led) -- node[lab,below]{aislamiento del optoacoplador} (pt);
+  % zonas
+  \begin{scope}[on background layer]
+    \node[draw=hv,dashed,fill=hv!6,rounded corners,inner sep=3mm,
+          fit=(term)(prot)(sin)(cont)(led),label={[hv,font=\bfseries\small]above:Alta tensión (red)}] {};
+    \node[draw=lv,dashed,fill=lv!6,rounded corners,inner sep=3mm,
+          fit=(ldo)(coil)(pt)(mcu),label={[lv,font=\bfseries\small]above:Baja tensión (MBTS)}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Diagrama de bloques. Las líneas punteadas grises indican aislamiento interno de componentes.
+La fuente HLK-PM01 está a caballo de la barrera: su entrada es de alta tensión y su salida, MBTS.}
+\label{fig:bloques}
+\end{figure}
+
+% =====================================================================
+\section{Diseño detallado y cálculos}
+% =====================================================================
+
+\subsection{Protección de entrada}
+
+\subsubsection{Fusible F1}
+El fusible protege la rama de la fuente frente a un fallo interno del módulo o del varistor. La carga
+conectada a \net{L_OUT} no pasa por F1: la protege el disyuntor del circuito de la instalación.
+
+Con una potencia máxima de salida de \SI{3}{\watt}, eficiencia $\eta\approx 0{,}70$\verif{} y factor de
+potencia $\mathrm{FP}\approx 0{,}5$\verif{} (típico en fuentes conmutadas pequeñas sin PFC), la
+corriente de entrada es
+\begin{equation}
+  P_\mathrm{in} = \frac{P_\mathrm{out}}{\eta} = \frac{\SI{3}{\watt}}{0{,}70} = \SI{4.29}{\watt},
+  \qquad
+  I_\mathrm{in,rms} = \frac{P_\mathrm{in}}{V_\mathrm{red}\,\mathrm{FP}} = \frac{\SI{4.29}{\watt}}{\SI{120}{\volt}\times 0{,}5} \approx \SI{71}{\milli\ampere}.
+\end{equation}
+Se elige un fusible \textbf{lento T500mA / \SI{250}{\volt}} en formato subminiatura TR5, que deja un
+margen de $\SI{500}{\milli\ampere}/\SI{71}{\milli\ampere}\approx 7$. La característica lenta tolera la
+corriente de arranque de la fuente, que carga su condensador de entrada. Su \emph{capacidad de ruptura}
+debe compararse con la corriente de cortocircuito disponible en la instalación\verif. Si no alcanza,
+se sustituye por una resistencia fusible a prueba de llama (\SI{10}{\ohm}, \SI{1}{\watt}).
+
+\subsubsection{Varistor RV1}
+El varistor recorta los transitorios entre L y N. Va después del fusible: si el varistor falla en
+cortocircuito, el fusible abre el circuito en lugar de dejar que se queme. Para la red de \SI{120}{\volt}
+se elige uno de \textbf{\SI{150}{\volt} de tensión eficaz máxima} (\pieza{07D241K}, disco de
+\SI{7}{\milli\meter}):
+\begin{align}
+  V_\text{pico,máx} &= \sqrt{2}\times\SI{132}{\volt} = \SI{186.7}{\volt}, \\
+  V_\text{1mA,mín} &= \SI{240}{\volt}\times(1-0{,}10) = \SI{216}{\volt} > \SI{186.7}{\volt}.
+\end{align}
+El varistor no conduce en régimen normal, ni siquiera con la red al \SI{110}{\percent}. Uno de
+\SI{275}{\volt} (\pieza{07D431K}) también sobreviviría, pero su tensión de recorte, aproximadamente
+el doble, protegería mucho menos la fuente. \textbf{El de \SI{150}{\volt} no es apto para redes de
+\SI{230}{\volt}:} si el diseño se usa allí, hay que cambiar RV1.
+
+\subsection{Fuente AC-DC aislada}
+
+\subsubsection{Selección}
+Se descartan las fuentes no aisladas (buck directo desde la red, por ejemplo con LNK304). Aunque son
+más pequeñas, dejan todo el circuito a potencial de red e impiden conectar USB o sensores con
+seguridad. Entre los módulos encapsulados aislados disponibles en la librería de KiCad se comparan los
+de la tabla~\ref{tab:psu}.
+
+\begin{table}[H]
+\centering
+\caption{Comparación de fuentes AC-DC encapsuladas de \SI{5}{\volt}.}
+\label{tab:psu}
+\small
+\begin{tabularx}{\textwidth}{@{}lccL@{}}
+\toprule
+Módulo & Potencia & $I_\mathrm{out}$ & Observaciones \\
+\midrule
+\textbf{Hi-Link HLK-PM01} & \SI{3}{\watt} & \SI{600}{\milli\ampere} & Muy usado y económico; huella en la librería de KiCad; $\approx\qtyproduct{34 x 20 x 15}{\milli\meter}$\verif. \textbf{Elegido.} \\
+Hi-Link HLK-2M05 & \SI{2}{\watt} & \SI{400}{\milli\ampere} & Más pequeño, pero queda al límite con el pico de RF (tabla~\ref{tab:balance}). \\
+Mean Well IRM-02-5 & \SI{2}{\watt} & \SI{400}{\milli\ampere} & Certificaciones de mayor reputación, pero más caro y con la misma limitación de corriente. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Balance de potencia}
+\begin{table}[H]
+\centering
+\caption{Balance de corriente en el riel de \SI{5}{\volt}.}
+\label{tab:balance}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Consumidor & Corriente & Fuente del dato \\
+\midrule
+ESP32-C6, pico de transmisión WiFi (pasa por el LDO) & \SI{350}{\milli\ampere} & Hoja de datos\verif \\
+Bobina del relé G5NB (\SI{5}{\volt}, \SI{125}{\ohm}) & \SI{40}{\milli\ampere} & $5/125$ \\
+LED de estado & \SI{1.3}{\milli\ampere} & Ec.~\eqref{eq:led} \\
+Pull-ups y optoacoplador & $<\SI{0.5}{\milli\ampere}$ & Sección~\ref{sec:s1} \\
+Tapa (rev.~0.4): OLED, LED y TTP223 & \SI{21}{\milli\ampere} & Sección~\ref{sec:tapa} \\
+\midrule
+\textbf{Pico total} & \textbf{\SI{413}{\milli\ampere}} & Margen del \SI{31}{\percent} sobre \SI{600}{\milli\ampere} \\
+Promedio estimado (WiFi activo, relé y pantalla encendidos) & \SI{152}{\milli\ampere} & $P_\mathrm{out}\approx\SI{0.76}{\watt}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Con el promedio estimado, la potencia tomada de la red es
+$P_\mathrm{in}\approx \SI{0.76}{\watt}/0{,}70\approx\SI{1.1}{\watt}$. En reposo (relé apagado y el
+ESP32 en \emph{modem sleep}) se espera bastante menos. El requisito de $<\SI{0.5}{\watt}$ se
+verificará midiendo.
+
+En la salida se coloca C6 (\SI{22}{\micro\farad}, \SI{10}{\volt}, X5R) como reserva local para los
+picos de la bobina y del LDO.
+
+\subsection{\texorpdfstring{Regulación a 3{,}3\,V}{Regulación a 3,3 V}}
+
+\subsubsection{Selección del regulador}
+Se eligió un LDO en lugar de un convertidor conmutado por sencillez, bajo ruido y número mínimo de
+componentes. La rev.~0.1 usaba el \pieza{AP2112K-3.3} (SOT-23-5, \SI{600}{\milli\ampere}); el análisis
+térmico que sigue mostró que ese encapsulado no aguanta una transmisión WiFi sostenida, y en la
+rev.~0.2 (decisión D7) se sustituyó por el \pieza{AP7361C-33E}: \SI{1}{\ampere}, caída de
+$\approx\SI{0.36}{\volt}$ a plena carga\verif, CMOS de bajo consumo en reposo y en encapsulado
+SOT-223, cuya pestaña es GND (pin~2) y se suelda directamente al plano de masa. Con
+\SI{5}{\volt} de entrada, el margen de regulación es $\SI{5}{\volt}-\SI{3.3}{\volt}=\SI{1.7}{\volt}$,
+muy por encima de la caída. El AP2114H-3.3 considerado inicialmente no existe en la librería de
+KiCad~10, por eso se eligió este equivalente de la misma familia del fabricante.
+
+\subsubsection{Análisis térmico}
+La disipación del LDO es $P_\mathrm{LDO}=(V_\mathrm{in}-V_\mathrm{out})\,I_\mathrm{out}$. Con una
+resistencia térmica unión-ambiente típica del SOT-23-5 de
+$\theta_{JA}\approx\SI{250}{\celsius\per\watt}$\verif{} y un ambiente de \SI{50}{\celsius}:
+\begin{align}
+  I = \SI{100}{\milli\ampere}:&\quad P = \SI{1.7}{\volt}\times\SI{0.1}{\ampere} = \SI{0.17}{\watt}, &
+  T_J &= \SI{50}{\celsius} + 0{,}17\times 250 \approx \SI{92}{\celsius}, \\
+  I = \SI{350}{\milli\ampere}\ \text{(continuo)}:&\quad P = \SI{0.60}{\watt}, &
+  T_J &\approx \SI{199}{\celsius}.
+\end{align}
+
+\noindent\textbf{Hallazgo.} En uso normal (corriente media baja y transmisiones en ráfagas de
+milisegundos, más cortas que la constante térmica del encapsulado) el AP2112K trabaja con margen. Pero
+\emph{si el WiFi transmitiera de forma sostenida}, la unión superaría los \SI{125}{\celsius}
+admisibles, y el regulador entraría en protección térmica y reiniciaría el ESP32. Mitigaciones, en
+orden de preferencia:
+\begin{enumerate}
+  \item Usar un LDO en encapsulado SOT-89 o SOT-223 (por ejemplo, \pieza{AP2114H-3.3}, \SI{1}{\ampere}),
+        con $\theta_{JA}$ entre 2 y 4 veces menor, conectado a una zona de cobre.
+  \item Sustituirlo por un convertidor buck síncrono de \SI{3.3}{\volt}, que además reduce el consumo de red.
+  \item Mantener el AP2112K en el primer prototipo, con plano de cobre bajo el pin GND, y medir la
+        temperatura en una prueba de transmisión sostenida.
+\end{enumerate}
+\noindent\textbf{Solución adoptada (D7).} Con el AP7361C-33E en SOT-223 y la pestaña soldada al plano de
+GND de ambas caras (unidas por vías de cosido), la resistencia térmica efectiva baja a
+$\theta_{JA}\approx\SI{80}{\celsius\per\watt}$\verif:
+\begin{align}
+  I = \SI{100}{\milli\ampere}:&\quad T_J = \SI{50}{\celsius} + 0{,}17\times 80 \approx \SI{64}{\celsius}, \\
+  I = \SI{350}{\milli\ampere}\ \text{(continuo)}:&\quad T_J = \SI{50}{\celsius} + 0{,}60\times 80 \approx \SI{98}{\celsius} < \SI{125}{\celsius}.
+\end{align}
+Incluso en el caso extremo de transmisión continua queda un margen de \SI{27}{\celsius}. La prueba de
+banco de la tabla~\ref{tab:pruebas} lo confirmará.
+
+\subsubsection{Condensadores de desacople}
+Ante un escalón de corriente de RF, y hasta que el lazo del LDO responde, el condensador local aporta la
+carga. Con un escalón de $\Delta I = \SI{350}{\milli\ampere}$ durante $\Delta t\approx\SI{10}{\micro\second}$\verif:
+\begin{equation}
+  \Delta V = \frac{\Delta I\,\Delta t}{C_\mathrm{ef}}
+  \;\Rightarrow\;
+  C_\mathrm{ef}=\SI{22}{\micro\farad}:\ \Delta V = \SI{0.16}{\volt};
+  \qquad
+  C_\mathrm{ef}=\SI{10}{\micro\farad}:\ \Delta V = \SI{0.35}{\volt}.
+\end{equation}
+Un MLCC X5R de \SI{22}{\micro\farad} en 0805 puede perder del \SI{40}{\percent} al \SI{60}{\percent} de
+su capacidad a \SI{3.3}{\volt} por el efecto de la polarización DC\verif. En ese peor caso
+($C_\mathrm{ef}\approx\SI{10}{\micro\farad}$), el riel bajaría a $\approx\SI{2.95}{\volt}$, por debajo
+del mínimo de \SI{3.0}{\volt} del ESP32-C6. \textbf{Solución adoptada (D8):} dos condensadores de
+\SI{22}{\micro\farad} en 1206 (C3 y C8) junto al pin 3V3 del módulo. En el peor caso de pérdida por
+polarización ($C_\mathrm{ef}\approx 2\times\SI{10}{\micro\farad}$), la caída es
+$\Delta V=\SI{0.35}{\ampere}\times\SI{10}{\micro\second}/\SI{20}{\micro\farad}\approx\SI{0.18}{\volt}$ y el
+riel se mantiene en $\approx\SI{3.12}{\volt}$. C4 (\SI{100}{\nano\farad})
+filtra el ruido de alta frecuencia. C1 y C2 (\SI{10}{\micro\farad}) cumplen el requisito de estabilidad
+del LDO (salida $\geq\SI{1}{\micro\farad}$ cerámico)\verif.
+
+\subsection{Microcontrolador}
+
+\subsubsection{Selección}
+\begin{table}[H]
+\centering
+\caption{Comparación de módulos Espressif candidatos.}
+\label{tab:mcu}
+\small
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule
+Módulo & Evaluación \\
+\midrule
+ESP32-WROOM-32 (V1) & Módulo grande (\qtyproduct{18 x 25.5}{\milli\meter}), sin USB nativo (necesita un puente USB-UART) y con más pines de arranque problemáticos. \\
+ESP32-C3-MINI-1 & Pequeño, RISC-V, USB nativo. \textbf{No está en la librería de KiCad 10}: habría que crear símbolo y huella. \\
+\textbf{ESP32-C6-MINI-1} & \qtyproduct{13.2 x 16.6}{\milli\meter}\verif, WiFi 6, BLE 5 y IEEE 802.15.4 (Thread/Zigbee, compatible con Matter), USB-Serial-JTAG nativo. Símbolo y huella oficiales en la librería. \textbf{Elegido.} \\
+ESP32-S3-MINI-1 & Más potencia de cálculo de la necesaria y mayor consumo; sin 802.15.4. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Pines de arranque (strapping)}
+En el ESP32-C6, GPIO8, GPIO9, GPIO15 y MTMS/MTDI (GPIO4/5) se leen durante el reset\verif:
+\begin{itemize}
+  \item \textbf{GPIO9 (BOOT):} en alto arranca desde la flash; en bajo, junto con GPIO8 en alto, entra
+        en modo descarga. Lleva R9 = \SI{10}{\kilo\ohm} a \SI{3.3}{\volt}, que refuerza el pull-up
+        interno débil, y el pulsador SW1 a GND.
+  \item \textbf{GPIO8:} debe estar en alto para el modo descarga. Lleva R10 = \SI{10}{\kilo\ohm} a
+        \SI{3.3}{\volt} y no se usa como E/S.
+  \item \textbf{GPIO4, GPIO5 y GPIO15:} quedan sin conectar para no alterar el arranque.
+\end{itemize}
+Las funciones de usuario van en pines sin función de arranque: GPIO2 (relé), GPIO3 (S1) y GPIO22 (LED).
+
+\subsubsection{Circuito de reset}
+EN lleva una red RC (R7 = \SI{10}{\kilo\ohm}, C7 = \SI{1}{\micro\farad}), como recomienda Espressif,
+para que el chip salga de reset cuando la alimentación ya es estable:
+\begin{equation}
+  \tau_\mathrm{EN}=R_7 C_7 = \SI{10}{\kilo\ohm}\times\SI{1}{\micro\farad}=\SI{10}{\milli\second}.
+\end{equation}
+
+\subsubsection{LED de estado}
+Con un LED verde de $V_F\approx\SI{2.0}{\volt}$\verif{} y R8 = \SI{1}{\kilo\ohm}:
+\begin{equation}\label{eq:led}
+  I_\mathrm{LED}=\frac{\SI{3.3}{\volt}-\SI{2.0}{\volt}}{\SI{1}{\kilo\ohm}}=\SI{1.3}{\milli\ampere},
+\end{equation}
+corriente suficiente para un indicador de banco y muy por debajo del límite del GPIO.
+
+\subsubsection{Interfaz USB-C de programación y depuración}
+El USB-Serial-JTAG nativo (GPIO12 = D$-$, GPIO13 = D$+$) permite programar, ver los registros y depurar
+por JTAG sin un puente USB-UART, y puede reiniciar el chip en modo descarga sin pulsar BOOT. Se expone
+con un receptáculo \textbf{USB-C vertical} (J2), que queda accesible desde el frente de la caja al
+retirar la tapa del interruptor.
+
+\paragraph{Selección del conector.} La librería de KiCad~10 no incluye ningún receptáculo USB-C
+vertical con modelo 3D, así que se eligió el \pieza{GCT USB4120-03-C}: USB~2.0, 16 contactos, SMT con
+cuatro patas de blindaje pasantes, \SI{6.5}{\milli\meter} de altura y certificado USB-IF (TID 11253).
+Está en stock en LCSC (C3445864). Su símbolo, huella y modelo 3D se obtuvieron de la librería de
+LCSC/EasyEDA con \texttt{easyeda2kicad} y \textbf{la huella se contrastó con el plano del fabricante}
+(\emph{Recommended PCB Layout}, 28/09/2020). Se corrigieron tres errores de la conversión:
+\begin{itemize}
+  \item las filas de pads estaban a $\pm\SI{0.80}{\milli\meter}$ del eje y el plano las pone a
+        $\pm\SI{0.865}{\milli\meter}$ (borde exterior a \SI{1.30}{\milli\meter}, pad de
+        \SI{0.87}{\milli\meter}; confirmado midiendo el plano a 52,4\,px/mm);
+  \item los dos agujeros de posicionamiento eran metalizados de \O{}\SI{0.60}{\milli\meter} sin anillo, y
+        el plano pide \O{}\SI{0.52}{\milli\meter} sin metalizar;
+  \item el courtyard solo cubría el cuerpo ($\pm\SI{4.47}{}\times\pm\SI{1.58}{\milli\meter}$) y no los
+        pads del blindaje, que llegan a $\pm\SI{2.7}{\milli\meter}$.
+\end{itemize}
+
+\paragraph{Circuito.}
+\begin{itemize}
+  \item R11 y R12 (\SI{5.1}{\kilo\ohm}) de CC1/CC2 a GND identifican la placa como dispositivo: sin
+        ellas, un cargador o puerto USB-C no entrega VBUS.
+  \item U4 (\pieza{USBLC6-2SC6}) protege D+, D$-$ y VBUS contra descargas electrostáticas, junto al conector.
+  \item D2 (\pieza{MBR0530}, Schottky de \SI{0.5}{\ampere}) une VBUS a +5V. Con la red conectada, los
+        \SI{5}{\volt} de PS1 no retroalimentan al PC; sin red, el USB alimenta el riel de \SI{5}{\volt}
+        a $\approx\SI{5}{\volt}-\SI{0.35}{\volt}=\SI{4.65}{\volt}$\verif, que sigue por encima de la
+        tensión de entrada mínima del LDO ($\SI{3.3}{\volt}+\SI{0.36}{\volt}$) y de la tensión de
+        operación del relé (\SI{75}{\percent} de \SI{5}{\volt}$=\SI{3.75}{\volt}$\verif). El pico de
+        \SI{392}{\milli\ampere} queda por debajo de los \SI{500}{\milli\ampere} del diodo y de un puerto USB~2.0.
+\end{itemize}
+Se mantienen pads de prueba en la cara inferior (TP1--TP3 y TP6--TP9) para \SI{5}{\volt}, GND,
+\SI{3.3}{\volt}, TXD0, RXD0, EN y BOOT. La zona de baja tensión es MBTS aislada de la red por PS1, pero
+\textbf{durante el prototipo se programa con la red desconectada}, hasta validar el aislamiento con un
+ensayo de rigidez dieléctrica.
+
+\subsection{Etapa de salida de relé}
+
+\subsubsection{Selección del relé}
+Se elige el \pieza{Omron G5NB-1A-E DC5}: SPST-NO, de perfil bajo, con huella oficial en KiCad
+(\texttt{Relay\_SPST\_Omron\_G5NB}). Sus datos nominales son \SI{5}{\ampere} a \SI{250}{\volt} en
+carga resistiva\verif{} y una bobina de \SI{5}{\volt} / \SI{125}{\ohm}\verif:
+\begin{equation}
+  I_\mathrm{bobina}=\frac{\SI{5}{\volt}}{\SI{125}{\ohm}}=\SI{40}{\milli\ampere},
+  \qquad P_\mathrm{bobina}=\SI{5}{\volt}\times\SI{40}{\milli\ampere}=\SI{200}{\milli\watt}.
+\end{equation}
+El relé proporciona el aislamiento entre la bobina (MBTS) y el contacto (red); su rigidez dieléctrica
+bobina-contacto debe verificarse en la hoja de datos\verif. Con lámparas LED la corriente de arranque
+puede superar varias veces la nominal y soldar los contactos. El límite real de carga LED se fijará
+con la curva de arranque del fabricante.
+
+\subsubsection{MOSFET de conmutación}
+El \pieza{AO3400A} (SOT-23) tiene $V_{GS(th)}=$ \SIrange{0.65}{1.45}{\volt}\verif{} y
+$R_{DS(on)}\leq\SI{48}{\milli\ohm}$ a $V_{GS}=\SI{2.5}{\volt}$\verif. Con los \SI{3.3}{\volt} del GPIO
+queda completamente saturado:
+\begin{equation}
+  V_{DS}=I_\mathrm{bobina}R_{DS(on)}=\SI{40}{\milli\ampere}\times\SI{48}{\milli\ohm}=\SI{1.9}{\milli\volt},
+  \qquad
+  P_Q = I^2 R_{DS(on)} \approx \SI{77}{\micro\watt}.
+\end{equation}
+Al contrario que el TIP122 de la V1, la bobina recibe prácticamente los \SI{5}{\volt} completos.
+
+\subsubsection{Resistencias de compuerta}
+R6 = \SI{100}{\ohm} limita el pico de corriente de carga de la compuerta y amortigua oscilaciones. Con
+$C_\mathrm{iss}\approx\SI{630}{\pico\farad}$\verif:
+\begin{equation}
+  \tau_G = R_6\,C_\mathrm{iss}=\SI{100}{\ohm}\times\SI{630}{\pico\farad}\approx\SI{63}{\nano\second},
+  \qquad
+  I_{G,\mathrm{pico}}\leq\frac{\SI{3.3}{\volt}}{\SI{100}{\ohm}}=\SI{33}{\milli\ampere}.
+\end{equation}
+El pico dura unos nanosegundos y en la práctica lo limita también la impedancia de salida del GPIO.
+Como la velocidad de conmutación es irrelevante para un relé, R6 podría subir a
+\SI{1}{\kilo\ohm} sin perjuicio.
+
+R5 = \SI{100}{\kilo\ohm} entre compuerta y GND mantiene el MOSFET apagado mientras el GPIO está en alta
+impedancia (arranque, reset o programación). El divisor que forma con R6 apenas reduce la tensión de
+compuerta: $V_G=\SI{3.3}{\volt}\times\frac{100\,\text{k}}{100{,}1\,\text{k}}=\SI{3.297}{\volt}$. Con el
+relé encendido, R5 consume \SI{33}{\micro\ampere}.
+
+\subsubsection{Diodo de rueda libre}
+D1 (\pieza{1N4148W}, SOD-123) en antiparalelo con la bobina recircula la corriente de
+\SI{40}{\milli\ampere} al apagar el MOSFET. Sin él, el pico inductivo superaría la tensión de ruptura
+del AO3400A. Sus valores nominales (\SI{75}{\volt} inversos y $\geq\SI{150}{\milli\ampere}$
+continuos\verif) cubren con holgura la corriente de la bobina. El diodo simple alarga algo el tiempo de
+apertura del relé, lo cual es aceptable para iluminación.
+
+\subsection{Entrada del interruptor de pared (S1)}\label{sec:s1}
+
+El interruptor existente une la fase L con el borne S1. La corriente circula por la cadena
+R1--R3, el LED del \pieza{LTV-814S} y vuelve por el neutro. Se usa la versión SMD de terminales anchos
+(huella \texttt{SMDIP-4\_W9.53mm\_Clearance8mm}, \SI{8}{\milli\meter} de distancia de fuga entre lados),
+montada en la cara inferior sobre la ranura de la barrera. El LTV-814S tiene dos LED en antiparalelo y
+conduce en ambos semiciclos, con un aislamiento de \SI{5000}{\volt} eficaces\verif.
+
+\subsubsection{Cadena de resistencias}
+Se usan tres resistencias de \SI{39}{\kilo\ohm} en 1206, en serie ($R_T=\SI{117}{\kilo\ohm}$). La caída
+de $\approx\SI{1.2}{\volt}$ del LED es despreciable frente a la red. La tabla~\ref{tab:s1} resume
+corriente y disipación en todo el rango.
+
+\begin{table}[H]
+\centering
+\caption{Entrada S1: corriente y disipación en función de la tensión de red ($R_T=\SI{117}{\kilo\ohm}$).}
+\label{tab:s1}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Caso & $V_\mathrm{red}$ & $I_\mathrm{rms}$ & $I_\mathrm{pico}$ & $P$ por resistencia & $V_\mathrm{pico}$ por resistencia \\
+\midrule
+Simulación, mínimo  & \SI{100}{\volt} & \SI{0.855}{\milli\ampere} & \SI{1.209}{\milli\ampere} & \SI{28.5}{\milli\watt} & \SI{47.1}{\volt} \\
+Red $-\SI{10}{\percent}$ & \SI{108}{\volt} & \SI{0.923}{\milli\ampere} & \SI{1.305}{\milli\ampere} & \SI{33.2}{\milli\watt} & \SI{50.9}{\volt} \\
+\textbf{Nominal}    & \SI{120}{\volt} & \SI{1.026}{\milli\ampere} & \SI{1.450}{\milli\ampere} & \SI{41.0}{\milli\watt} & \SI{56.6}{\volt} \\
+Red $+\SI{10}{\percent}$ & \SI{132}{\volt} & \SI{1.128}{\milli\ampere} & \SI{1.596}{\milli\ampere} & \SI{49.6}{\milli\watt} & \SI{62.2}{\volt} \\
+Simulación, máximo  & \SI{140}{\volt} & \SI{1.197}{\milli\ampere} & \SI{1.692}{\milli\ampere} & \SI{55.8}{\milli\watt} & \SI{66.0}{\volt} \\
+Error de conexión   & \SI{240}{\volt} & \SI{2.051}{\milli\ampere} & \SI{2.901}{\milli\ampere} & \SI{164.1}{\milli\watt} & \SI{113.1}{\volt} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Justificación de la elección:
+\begin{itemize}
+  \item A \SI{120}{\volt}, cada resistencia disipa \SI{41}{\milli\watt}, el \SI{16}{\percent} de los
+        \SI{250}{\milli\watt} de un 1206, y sigue dentro de su potencia nominal incluso conectada por
+        error a \SI{240}{\volt}.
+  \item Se reparte la tensión entre tres resistencias porque un 1206 admite unos
+        \SI{200}{\volt} de tensión de trabajo\verif{} y tiene que soportar también los transitorios de
+        la red.
+  \item Con el interruptor cerrado, la cadena disipa \SI{123}{\milli\watt} en total, que se suman al
+        consumo en reposo.
+  \item El valor de la rev.~0 de la especificación, $3\times\SI{75}{\kilo\ohm}$, pensado para
+        \SI{230}{\volt}, solo daría \SI{0.53}{\milli\ampere} a \SI{120}{\volt}: muy poco margen frente
+        al CTR mínimo del optoacoplador.
+\end{itemize}
+
+\subsubsection{Detección: CTR y umbral lógico}
+El lado de baja tensión usa un pull-up R4 = \SI{47}{\kilo\ohm} a \SI{3.3}{\volt}. Para que el ESP32
+lea un \emph{0} con seguridad, el pin \net{SW_IN} debe quedar por debajo de
+$V_{IL}=0{,}25\,V_{DD}=\SI{0.825}{\volt}$\verif. El colector debe absorber entonces
+\begin{equation}
+  I_{C,\mathrm{req}}=\frac{\SI{3.3}{\volt}-\SI{0.825}{\volt}}{\SI{47}{\kilo\ohm}}=\SI{52.7}{\micro\ampere}
+  \quad\Rightarrow\quad
+  I_{F,\mathrm{req}}=\frac{I_{C,\mathrm{req}}}{\mathrm{CTR}_\text{mín}}=\frac{\SI{52.7}{\micro\ampere}}{0{,}20}=\SI{263}{\micro\ampere},
+\end{equation}
+con $\mathrm{CTR}_\text{mín}=\SI{20}{\percent}$\verif. La corriente del LED es senoidal rectificada,
+$i_F(t)=I_\mathrm{pico}\,|\sin\omega t|$, así que el fototransistor conduce mientras
+$\sin\omega t > I_{F,\mathrm{req}}/I_\mathrm{pico}$. En el peor caso de red (\SI{108}{\volt}):
+\begin{equation}
+  \theta_\text{mín}=\arcsin\frac{\SI{263}{\micro\ampere}}{\SI{1.305}{\milli\ampere}}=\ang{11.6},
+  \qquad
+  \text{fracción de conducción}=\frac{\ang{180}-2\times\ang{11.6}}{\ang{180}}=\SI{87.1}{\percent}.
+\end{equation}
+
+\subsubsection{Filtro RC: rizado y tiempos de respuesta}
+C5 = \SI{1}{\micro\farad} en paralelo con el fototransistor mantiene la entrada en bajo durante los
+huecos de conducción cerca del cruce por cero, que se repiten a \SI{120}{\hertz}. Cada hueco dura
+\begin{equation}
+  t_\mathrm{off}=\frac{2\theta_\text{mín}}{\ang{180}}\cdot\frac{1}{\SI{120}{\hertz}}=\SI{1.08}{\milli\second}\ (\SI{108}{\volt}),
+\end{equation}
+y en ese tiempo el condensador se recarga a través de R4 solo
+\begin{equation}
+  \Delta V=\SI{3.3}{\volt}\left(1-e^{-t_\mathrm{off}/(R_4C_5)}\right)
+  =\SI{3.3}{\volt}\left(1-e^{-\SI{1.08}{\milli\second}/\SI{47}{\milli\second}}\right)\approx\SI{75}{\milli\volt},
+\end{equation}
+muy por debajo de $V_{IL}$. La entrada se lee como un nivel bajo estable, sin rizado apreciable.
+
+\begin{itemize}
+  \item \textbf{Al cerrar el interruptor} (descarga de C5): con CTR mínimo, la corriente media de
+        colector a \SI{108}{\volt} es $\approx\SI{166}{\micro\ampere}$, y llevar C5 de
+        \SI{3.3}{\volt} a $V_{IL}$ tarda $t\approx C\,\Delta V/I\approx\SI{15}{\milli\second}$.
+  \item \textbf{Al abrir el interruptor} (carga por R4): con $\tau=R_4C_5=\SI{47}{\milli\second}$, la
+        entrada alcanza $V_{IH}=0{,}75\,V_{DD}$ en
+        $t=-\tau\ln(1-0{,}75)=\SI{65}{\milli\second}$.
+\end{itemize}
+Sumando el filtro antirrebote de \SI{50}{\milli\second} del firmware, la latencia máxima es de
+$\approx\SI{115}{\milli\second}$, imperceptible al accionar una luz. Si se quisiera respuesta más
+rápida, C5 = \SI{470}{\nano\farad} reduciría la latencia de apertura a $\approx\SI{31}{\milli\second}$,
+a cambio de más rizado. Todo este análisis se confirmará con una simulación en ngspice a
+\SI{100}{\volt} y \SI{140}{\volt}.
+
+% =====================================================================
+\section{Diseño de la PCB}
+% =====================================================================
+
+\subsection{Aislamiento: distancias de fuga y de aire}
+Para una tensión de trabajo de \SI{120}{\volt} eficaces (fila de \SI{125}{\volt} o \SI{160}{\volt} de
+las tablas), grado de contaminación 2 y FR4 del grupo de material IIIa ($175\leq\mathrm{CTI}<400$), la
+norma IEC~60664-1 da una distancia de fuga básica de $\approx\SI{1.6}{\milli\meter}$, y el aislamiento
+reforzado exige el doble, $\approx\SI{3.2}{\milli\meter}$\verif.
+
+\begin{table}[H]
+\centering
+\caption{Distancias mínimas adoptadas.}
+\label{tab:creep}
+\small
+\begin{tabularx}{\textwidth}{@{}lccL@{}}
+\toprule
+Entre & Fuga & Aire & Criterio \\
+\midrule
+Red $\leftrightarrow$ MBTS & \textbf{\SI{6.0}{\milli\meter}} + ranura & \SI{4.0}{\milli\meter} & Aislamiento reforzado; casi el doble del mínimo normativo, como margen frente a humedad, polvo y picos. Mínimo absoluto aceptado: \SI{4}{\milli\meter} con ranura. \\
+Entre redes HV (L, N, L\_F, L\_OUT, S1) & \SI{2.0}{\milli\meter} & \SI{2.0}{\milli\meter} & Aislamiento funcional. El límite lo fija la bornera (paso de \SI{5.08}{\milli\meter}: \SI{2.48}{\milli\meter} entre pads), especificada por su fabricante para \SI{300}{\volt}. La rev.~0.1 proponía \SI{3}{\milli\meter}; IEC 60664-1 pide $\approx\SI{1.6}{\milli\meter}$ a \SI{150}{\volt}. \\
+Bobina $\leftrightarrow$ contacto del relé & --- & --- & Lo fija el propio relé. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+En KiCad se implementan con dos clases de red: \texttt{HV} (\net{L}, \net{N}, \net{L_F}, \net{L_OUT},
+\net{S1}, \net{S1_A}, \net{S1_B}, \net{OPTO_A}) y \texttt{LV} (el resto). Una regla propia de DRC
+(\texttt{.kicad\_dru}) exige \SI{6}{\milli\meter} entre ambas, y el DRC de \texttt{kicad-cli} la
+comprueba en cada iteración. No hay planos de GND bajo la zona de alta tensión ni bajo la antena.
+
+\subsection{Ancho de las pistas de potencia}
+La corriente de diseño en el recorrido L $\rightarrow$ K1 $\rightarrow$ L\_OUT es de
+\SI{5}{\ampere}. Para conductores externos, la norma IPC-2221 da
+\begin{equation}
+  I = k\,\Delta T^{0{,}44}A^{0{,}725},\qquad k=0{,}048,
+\end{equation}
+con $I$ en amperios, $\Delta T$ en \si{\celsius} y $A$ en mil$^2$. Despejando el área para
+$\Delta T=\SI{10}{\celsius}$:
+\begin{equation}
+  A=\left(\frac{I}{k\,\Delta T^{0{,}44}}\right)^{1/0{,}725}
+   =\left(\frac{5}{0{,}048\times 10^{0{,}44}}\right)^{1{,}379}\approx 150\ \mathrm{mil}^2.
+\end{equation}
+Con cobre de 1~oz (\SI{1.378}{mil} de espesor), el ancho resulta
+$w=150/1{,}378\approx\SI{109}{mil}=\SI{2.77}{\milli\meter}$. Si se admite un aumento de
+\SI{20}{\celsius}, bastan \SI{1.82}{\milli\meter}. \textbf{Se adopta un mínimo de \SI{3}{\milli\meter}}
+y, donde el espacio lo permita, pistas duplicadas en ambas caras unidas por vías, o cobre de 2~oz. Un
+tramo de \SI{3}{\milli\meter}\,$\times$\,\SI{20}{\milli\meter} tiene
+$R=\rho L/A=\SI{3.3}{\milli\ohm}$ y disipa \SI{82}{\milli\watt} a \SI{5}{\ampere}.
+
+\subsection{Ubicación de componentes}
+\begin{enumerate}
+  \item Borneras en un borde de la placa, con acceso directo para los cables.
+  \item Fusible, varistor y las entradas de la HLK-PM01 y del relé junto a las borneras, en la zona de alta tensión.
+  \item Ranura fresada de \SI{1}{\milli\meter} o más en la barrera, bajo el optoacoplador y entre zonas.
+  \item Zona de baja tensión con el LDO, el MOSFET y el fototransistor.
+  \item ESP32-C6 en el extremo opuesto, con la antena en un borde libre y su zona sin cobre en todas
+        las capas, lejos del relé y de la red.
+\end{enumerate}
+
+\subsection{Dimensiones}
+El objetivo inicial era \qtyproduct{45 x 40}{\milli\meter} (\SI{1800}{\milli\meter\squared}). La PCB
+implementada (sección~\ref{sec:pcb}) mide \qtyproduct{50 x 71.5}{\milli\meter}
+(\SI{3575}{\milli\meter\squared}): un \SI{34}{\percent} menos que la V1 (\SI{5400}{\milli\meter\squared}).
+Una primera versión sin USB ni agujeros llegó a \qtyproduct{50 x 49.5}{\milli\meter}; el USB-C, los
+cuatro agujeros M3 en las esquinas y el espacio para rutear el conector sin aislar su masa añadieron
+\SI{22}{\milli\meter} de largo, que la caja 2$\times$4\,'' admite. El ancho de \SI{50}{\milli\meter} lo
+fija la caja, y la pieza que más ocupa es la HLK-PM01 (courtyard de \qtyproduct{37.3 x 23}{\milli\meter}). Llegar a
+\qtyproduct{45 x 40}{\milli\meter} exige apilar dos placas: una de potencia (borneras, fuente, relé) y otra
+de lógica (ESP32), unidas por un conector de pines.
+
+% =====================================================================
+\section{Implementación del esquemático}
+% =====================================================================
+
+\subsection{Metodología}
+El esquemático se creó en KiCad 10.0.8 con un generador propio
+(\nolinkurl{hardware/scripts/gen_schematic.py}). El script:
+\begin{itemize}
+  \item lee los símbolos de las librerías oficiales de KiCad y aplana los derivados (los que usan
+        \texttt{extends}: AP2112K-3.3, G5NB, AO3400A, 1N4148W);
+  \item coloca los componentes en cinco bloques funcionales;
+  \item conecta cada pin a su red con etiquetas o símbolos de alimentación;
+  \item marca como no conectados los pines libres;
+  \item genera identificadores UUID deterministas, para que el resultado sea reproducible.
+\end{itemize}
+Es un punto de partida: una vez que el esquemático se edita en KiCad, el archivo
+\texttt{.kicad\_sch} pasa a ser la referencia y el script ya no se vuelve a ejecutar sobre él.
+
+\subsection{Verificación}
+\begin{itemize}
+  \item \textbf{ERC} (\texttt{kicad-cli sch erc -{}-severity-all}): 0 errores y 0 advertencias.
+  \item \textbf{Netlist:} se exportó y se comparó red por red con la especificación
+        (tabla~\ref{tab:redes}). Coinciden las 23 redes con nombre; los GPIO libres aparecen como no
+        conectados.
+  \item \textbf{Huellas:} los 39 componentes tienen huella asignada, con variantes de soldadura manual
+        (\emph{HandSolder}) para los pasivos SMD.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Redes del esquemático (extraídas de la netlist exportada).}
+\label{tab:redes}
+\small
+\begin{tabularx}{\textwidth}{@{}llL@{}}
+\toprule
+Red & Zona & Pines conectados \\
+\midrule
+\net{L}          & HV & J1.3, F1.2, K1.13 \\
+\net{N}          & HV & J1.1, PS1.2, RV1.2, U3.2 \\
+\net{L_F}        & HV & F1.1, PS1.1, RV1.1 \\
+\net{L_OUT}      & HV & J1.2, K1.14 \\
+\net{S1}, \net{S1_A}, \net{S1_B}, \net{OPTO_A} & HV & J1.4 -- R1 -- R2 -- R3 -- U3.1 \\
+\net{+5V}        & LV & PS1.4, C1, C6, D1.K, D2.K, K1.A1, U2.VI, TP1 \\
+\net{VBUS}       & LV & J2.A4/A9/B4/B9, U4.VBUS, D2.A \\
+\net{CC1}, \net{CC2} & LV & J2.A5 -- R11, J2.B5 -- R12 \\
+\net{+3V3}       & LV & U2.VO, U1.3V3, C2--C4, C8, R4, R7, R9, R10, TP3 \\
+\net{GND}        & LV & PS1.3 ($-V_\mathrm{out}$), U1, U2, U3.3, Q1.S, condensadores, R5, SW1, LED1, TP2 \\
+\net{RELAY_COIL} & LV & K1.A2, D1.A, Q1.D \\
+\net{RELAY_DRV}  & LV & U1.IO2, R6 \\
+\net{Q1_G}       & LV & Q1.G, R5, R6 \\
+\net{SW_IN}      & LV & U1.IO3, U3.4, R4, C5 \\
+\net{EN}         & LV & U1.EN, R7, C7, TP8 \\
+\net{BOOT}       & LV & U1.IO9, R9, SW1, TP9 \\
+\net{IO8_STRAP}  & LV & U1.IO8, R10 \\
+\net{LED_STATUS}, \net{LED_A} & LV & U1.IO22 -- R8 -- LED1 \\
+\net{USB_DM}, \net{USB_DP} & LV & U1.IO12/IO13, J2.A7+B7 / J2.A6+B6, U4 \\
+\net{U0TXD}, \net{U0RXD}   & LV & U1.TXD0, U1.RXD0, TP6, TP7 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{landscape}
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{esquematico_v2.pdf}
+  \caption{Esquemático de la V2 (KiCad 10, hoja A2). Recuadros rojos: zona de alta tensión.
+  Recuadros azules: zona de baja tensión.}
+  \label{fig:sch}
+\end{figure}
+\end{landscape}
+
+% =====================================================================
+\section{Implementación de la PCB}\label{sec:pcb}
+% =====================================================================
+
+\subsection{Metodología}
+La PCB se construyó por script con la API \texttt{pcbnew} de KiCad~10
+(\nolinkurl{hardware/scripts/build_pcb.py}), a partir de la netlist exportada del esquemático.
+Cada etapa es reproducible:
+\begin{enumerate}
+  \item \texttt{place}: carga las huellas de la librería oficial, asigna redes, coloca los componentes,
+        dibuja el contorno y las ranuras, y añade el modelo 3D del ESP32 y la serigrafía.
+  \item \texttt{hv}: traza a mano las pistas de alta tensión, con el ancho y la separación calculados.
+  \item \texttt{dsn}: crea los planos de GND y un área prohibida temporal sobre la zona de red, y exporta
+        el diseño a formato Specctra.
+  \item Freerouting 2.5.0 rutea las redes de baja tensión (todas completas en una pasada de
+        \SIrange{5}{20}{\second}).
+  \item \texttt{ses}: importa el ruteo, elimina el área prohibida y rellena los planos.
+  \item \texttt{hvfix}: vuelve a trazar las pistas de red y repone las pistas fijas de masa que no
+        regresan en la sesión de Freerouting, para que el cobre de red sea siempre el calculado.
+  \item \texttt{finish} y \texttt{silk}: vías de cosido GND, unión de fragmentos de plano y colocación
+        automática de las referencias.
+\end{enumerate}
+Las piezas con masa difícil de alcanzar se pre-rutean como pistas fijas antes del autorruteo: los pines
+GND y el blindaje del USB-C hacia cuatro vías, el GND de U4 (encerrado entre D+ y D$-$), el pad de
+esquina 51 del ESP32, los GND de C5/C7 y la salida GND de la fuente hasta TP2. Sin ellas, las pistas
+de señal encerraban esos pads y los dejaban aislados del plano.
+\begin{enumerate}[resume]
+  \item Verificación final con \texttt{kicad-cli pcb drc -{}-schematic-parity}.
+\end{enumerate}
+Las pistas de red no se dejaron al autorruteador: su trazado decide la seguridad del equipo, y se
+quiso que cada una fuera recta, con el ancho calculado y revisable a simple vista.
+
+\subsection{Distribución}
+La placa es de dos capas, \qtyproduct{50 x 71.5}{\milli\meter}, FR4 de \SI{1.6}{\milli\meter} y cobre de
+1~oz, pensada para una caja de interruptor rectangular 2$\times$4\,''. Una barrera horizontal la divide:
+baja tensión (LV) arriba ($y\leq\SI{33}{\milli\meter}$) y red (HV) abajo ($y\geq\SI{39}{\milli\meter}$).
+Solo tres componentes cruzan la barrera, cada uno con aislamiento propio: la HLK-PM01, vertical
+(salidas DC arriba, entradas AC abajo); el relé K1, vertical (bobina arriba, contactos abajo); y el
+optoacoplador U3, en la cara inferior. Dos ranuras de \SI{1}{\milli\meter} refuerzan la barrera: una bajo
+el relé (\SI{7}{\milli\meter}) y otra bajo U3 (\SI{7}{\milli\meter}).
+
+La primera versión (\qtyproduct{50 x 49.5}{\milli\meter}) tenía la barrera vertical, con la bornera y la
+antena en las esquinas superiores. Para meter cuatro agujeros en las esquinas y el USB-C se reorganizó:
+el ESP32 quedó centrado en el borde superior y la bornera centrada en el inferior, y las cuatro esquinas
+quedan libres. Los tornillos quedan a unos \SI{12}{\milli\meter} de la antena.
+
+\begin{itemize}
+  \item \textbf{Zona HV, cara superior:} bornera J1 centrada en el borde inferior con las entradas de
+        cable hacia fuera, portafusibles F1 y varistor RV1 alineados con las entradas AC de PS1, y
+        contactos de K1.
+  \item \textbf{Zona HV, cara inferior:} la cadena R1--R3, bajo la mitad AC de la fuente, y la
+        derivación de L hacia el fusible.
+  \item \textbf{Zona LV:} ESP32-C6 centrado en el borde superior con la antena sobresaliendo
+        \SI{5.2}{\milli\meter} (la opción de mejor rendimiento de RF según Espressif); a su izquierda, el
+        desacople y el reset; a su derecha, el botón BOOT, el LED, el USB-C con su ESD y sus resistencias
+        CC, y el driver del relé. En la cara inferior, bajo la mitad DC de PS1, el LDO, los condensadores
+        de \SI{5}{\volt} y los pads de prueba.
+  \item \textbf{Esquinas:} agujeros M3 a \SI{3.5}{\milli\meter} de los bordes. Una regla DRC exige
+        \SI{3}{\milli\meter} de cobre HV al borde del agujero (aislamiento básico frente a un tornillo
+        metálico en una caja puesta a tierra); en el lado de red se recomiendan tornillos de nailon.
+\end{itemize}
+
+Para que las pistas de red bajaran rectas sin cruzarse, se fijó el orden de la bornera
+(1=N, 2=L\_OUT, 3=L, 4=S1) y se eligieron los pines de F1, RV1 y los contactos 13/14 de K1, todos
+componentes simétricos sin efecto eléctrico. La orientación de la bornera se comprobó en el render 3D:
+las entradas de cable miran hacia fuera de la placa.
+
+La masa del USB-C se trazó a mano antes del autorruteo (pines GND $\rightarrow$ blindaje
+$\rightarrow$ vía GND fuera del conector). Sin esas pistas fijas, las pistas de señal del conector lo
+rodeaban y dejaban su masa aislada del plano.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.42\textwidth]{pcb_v2_top.png}\hspace{6mm}
+  \includegraphics[width=0.42\textwidth]{pcb_v2_bottom.png}
+  \caption{PCB de la V2: cara superior (izquierda) y cara inferior, vista espejada (derecha). En la
+  cara inferior se ven los rótulos de la bornera, la cadena R1--R3 y U3 sobre la ranura de la barrera,
+  el plano de GND limitado a la zona de baja tensión y los pads de prueba.}
+  \label{fig:pcbcaras}
+\end{figure}
+
+\subsection{Clases de red y reglas de diseño}
+\begin{table}[H]
+\centering
+\caption{Clases de red de la PCB.}
+\label{tab:netclass}
+\small
+\begin{tabularx}{\textwidth}{@{}llccL@{}}
+\toprule
+Clase & Redes & Ancho & Separación & Justificación \\
+\midrule
+HV\_LOAD & L, L\_OUT & \SI{3.0}{\milli\meter} & \SI{2.0}{\milli\meter} & \SI{5}{\ampere}; IPC-2221 pide \SI{2.77}{\milli\meter}. Regla: ancho mínimo \SI{2.5}{\milli\meter} \\
+HV\_PWR & N, L\_F & \SI{0.8}{\milli\meter} & \SI{2.0}{\milli\meter} & Solo la corriente de la fuente ($\approx\SI{71}{\milli\ampere}$) \\
+HV\_SIG & S1, S1\_A, S1\_B, OPTO\_A & \SI{0.5}{\milli\meter} & \SI{2.0}{\milli\meter} & $\approx\SI{1}{\milli\ampere}$ \\
+PWR\_LV & +5V, +3V3, GND, RELAY\_COIL & \SI{0.5}{\milli\meter} & \SI{0.2}{\milli\meter} & Hasta \SI{0.4}{\ampere} de pico \\
+Default & Señales LV & \SI{0.25}{\milli\meter} & \SI{0.2}{\milli\meter} & Mínimo \SI{0.15}{\milli\meter} junto a los pines del ESP32 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El archivo \texttt{plc\_esp32\_v2.kicad\_dru} añade las reglas de aislamiento:
+\begin{itemize}
+  \item HV $\leftrightarrow$ LV: \SI{4}{\milli\meter} de distancia en aire y \SI{6}{\milli\meter} de
+        distancia de fuga (KiCad la calcula teniendo en cuenta las ranuras).
+  \item HV $\leftrightarrow$ planos de GND: \SI{4}{\milli\meter}.
+  \item Dos excepciones justificadas: \SI{1}{\milli\meter} entre los pads de cada resistencia de la cadena
+        S1 ($\approx\SI{57}{\volt}$ de pico por resistencia) y \SI{0.5}{\milli\meter} entre los pines
+        del LED del optoacoplador (OPTO\_A--N, $\approx\SI{1.2}{\volt}$).
+\end{itemize}
+Freerouting estrecha a \SIrange{0.15}{0.19}{\milli\meter} los tramos que salen de los pines del ESP32
+(paso de \SI{0.8}{\milli\meter}). El mínimo de la placa se fijó en \SI{0.125}{\milli\meter} (5~mil), por
+debajo de la capacidad estándar de fabricantes como JLCPCB (\SI{0.09}{\milli\meter} en dos capas). Como
+Freerouting no conoce el margen de \SI{0.5}{\milli\meter} entre cobre y borde, se le añade una franja
+prohibida de \SI{0.6}{\milli\meter} a lo largo del contorno, que se elimina al importar.
+
+\subsection{Planos de GND y cosido}
+Ambas caras llevan un plano de GND limitado a la zona LV, con eliminación de islas aisladas. Se
+colocan vías de cosido en una rejilla de \SI{2.5}{\milli\meter} donde coinciden los planos de las dos
+caras, a \SI{1.1}{\milli\meter} o más de cualquier otro taladro: unen los retornos, mejoran la
+disipación de la pestaña del LDO (D7) y dan al ESP32 un retorno de RF de baja impedancia. Una rutina
+busca cada fragmento de plano que no tenga ninguna vía hacia el plano principal de la otra cara y le
+añade una (usa \texttt{SHAPE\_POLY\_SET.Contains}, que respeta los huecos del relleno). El pad GND del
+optoacoplador tiene conexión sólida al plano, y se admite un solo radio de alivio térmico en pads SMD
+pequeños.
+
+La zona prohibida de la antena del ESP32 mantiene todas sus restricciones de cobre (pistas, vías,
+rellenos y pads). Solo se permite que la toquen huellas: como la antena sobresale de la placa, dentro
+de ella solo queda una franja de \SI{0.25}{\milli\meter} en el borde, que rozan los courtyards de los
+agujeros H1 y H2.
+
+\subsection{Verificación}
+\begin{table}[H]
+\centering
+\caption{Resultado del DRC final (\texttt{kicad-cli pcb drc -{}-severity-all}).}
+\label{tab:drc}
+\small
+\begin{tabularx}{\textwidth}{@{}lrL@{}}
+\toprule
+Comprobación & Resultado & Comentario \\
+\midrule
+Separación, fuga y ancho de pista & 0 errores & Incluye las reglas HV/LV de \SI{4}{\milli\meter} y \SI{6}{\milli\meter} \\
+Conexiones pendientes & 0 & 50 redes completas \\
+Solapamiento de courtyards & 0 & --- \\
+Serigrafía & 5 avisos & Contornos de librería (relé, optoacoplador y ESP32, cuya antena sobresale del borde) cortados por el borde o las ranuras; el fabricante los recorta \\
+Huella distinta de la librería & 1 aviso & El courtyard del ESP32 se recortó a propósito (el de la librería incluye la zona libre de \SI{15}{\milli\meter} de la antena) \\
+Paridad con el esquemático & 0 discrepancias reales & 49 avisos del campo interno \texttt{ki\_fp\_filters}, que KiCad guarda como filtro de huella y no como campo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Estadísticas de la PCB.}
+\small
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule
+Pistas & 380 segmentos, \SI{847}{\milli\meter} (\SI{151}{\milli\meter} en HV) \\
+Vías & 105 (cosido GND, vías fijas de masa y vías del autorruteador) \\
+Componentes & 51: 32 en la cara superior y 19 en la inferior; 41 SMD (con 7 pads de prueba), 6 con pines pasantes y 4 agujeros NPTH \\
+Área & \SI{3575}{\milli\meter\squared} ($-\SI{34}{\percent}$ respecto a la V1) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Modelos 3D}
+Una auditoría automática comprobó que las 40 huellas con componente físico referencian un modelo 3D y
+que el archivo existe. Las 11 restantes no llevan modelo porque no tienen cuerpo: los 7 pads de prueba
+(cobre expuesto) y los 4 agujeros M3. El modelo del USB-C (J2) es el VRML de LCSC/EasyEDA: el STEP del
+mismo paquete viene invertido en el eje $z$ (de \SIrange{-7.45}{0.77}{\milli\meter}) y quedaba bajo la
+placa; el VRML (de \SIrange{-1.0}{6.45}{\milli\meter}) coincide con los \SI{6.5}{\milli\meter} del plano
+de GCT, y el render confirma que sus patas de blindaje entran en los pads pasantes. El ESP32-C6-MINI-1 no tiene modelo en la librería de KiCad~10, así que se creó uno VRML
+simplificado (\texttt{hardware/3d/ESP32-C6-MINI-1.wrl}) con las dimensiones de la hoja de datos
+(\qtyproduct{13.2 x 16.6 x 2.4}{\milli\meter}): PCB del módulo, blindaje metálico y zona de antena.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.49\textwidth]{pcb_v2_3d.png}\hfill
+  \includegraphics[width=0.49\textwidth]{pcb_v2_3d_bottom.png}
+  \caption{Vista 3D de la V2 en KiCad: cara superior y cara inferior.}
+  \label{fig:pcb3d}
+\end{figure}
+
+\subsection{Archivos de fabricación}
+En \texttt{hardware/fab/} están los Gerbers y el archivo de taladros con su mapa
+(\nolinkurl{plc_esp32_v2_gerbers.zip}, 14 archivos, con taladros PTH y NPTH en archivos separados), la lista de materiales (\texttt{bom.csv}) y las
+posiciones para montaje (\texttt{posiciones.csv}).
+
+% =====================================================================
+\section{Interfaz de tapa}\label{sec:tapa}
+% =====================================================================
+
+La rev.~0.4 cambia la tapa ciega de la caja por una tapa impresa con pantalla OLED, botón táctil y
+LED de estado (RF-7, RF-8 y decisión D13). En la PCB solo se añade un conector de baja tensión con su
+protección; la zona de red, la barrera y las distancias de aislamiento no cambian.
+
+\subsection{Conector J3 y protección}
+J3 es un JST-SH de 6 vías vertical (BM06B-SRSS-TB, paso de \SI{1}{\milli\meter}, con retención) en la
+cara superior, justo debajo de los pines IO6, IO7, IO14 e IO18 del módulo, a más de
+\SI{15}{\milli\meter} de la barrera HV. El orden de los pines sigue el de los GPIO del módulo, así las
+pistas no se cruzan. U5, R13, R14 y C9 van en la cara inferior, debajo de J3.
+
+\begin{table}[H]
+\centering
+\caption{Asignación de J3.}
+\small
+\begin{tabular}{@{}cllll@{}}
+\toprule
+Pin & Red & GPIO & Destino en la tapa & Notas \\
+\midrule
+1 & \net{+3V3} & --- & VCC de OLED y TTP223 & C9 de \SI{100}{\nano\farad} \\
+2 & \net{GND} & --- & GND & También los pads de retención \\
+3 & \net{I2C_SDA} & IO6 & SDA de la OLED & R13 de \SI{4.7}{\kilo\ohm} \\
+4 & \net{I2C_SCL} & IO7 & SCL de la OLED & R14 de \SI{4.7}{\kilo\ohm} \\
+5 & \net{TAPA_BTN} & IO14 & Salida del TTP223 & Activa en alto \\
+6 & \net{TAPA_LED} & IO18 & LED + \SI{1}{\kilo\ohm} & \SI{1.3}{\milli\ampere} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las cinco líneas que salen de la placa terminan en una superficie que se toca, así que llevan un
+supresor ESDA6V1-5SC6 (cinco diodos TVS bidireccionales de \SI{6.1}{\volt}, por encima de los
+\SI{3.3}{\volt} del bus). El riel de \SI{3.3}{\volt} de J3 también se protege, porque el cable
+también lo lleva hasta la tapa.
+
+\subsection{Bus I\texorpdfstring{\textsuperscript{2}}{2}C: pull-ups y tiempo de subida}
+La capacidad del bus la domina el supresor: \SI{50}{\pico\farad} típicos y \SI{100}{\pico\farad}
+máximos por línea\verif. En el peor caso,
+\begin{equation}
+C_b \approx \underbrace{100}_{\text{U5}} + \underbrace{10}_{\text{OLED}} + \underbrace{5}_{\text{cable}}
++ \underbrace{5}_{\text{pin}} + \underbrace{3}_{\text{pistas}} \approx \SI{123}{\pico\farad},
+\end{equation}
+y el tiempo de subida (del \SIrange{30}{70}{\percent}) con $R_p=\SI{4.7}{\kilo\ohm}$ es
+\begin{equation}\label{eq:tr}
+t_r = 0{,}8473\,R_p\,C_b \approx 0{,}8473\times\SI{4.7}{\kilo\ohm}\times\SI{123}{\pico\farad}
+\approx \SI{490}{\nano\second}.
+\end{equation}
+Supera los \SI{300}{\nano\second} del modo rápido (\SI{400}{\kilo\hertz}) pero cumple holgadamente los
+\SI{1000}{\nano\second} del modo estándar, así que el firmware usa \SI{100}{\kilo\hertz}. A esa
+velocidad, un cuadro completo de la OLED ($1024$~bytes $\times$ 9~bits) tarda
+$\approx\SI{92}{\milli\second}$; la pantalla se refresca una vez por segundo, así que sobra margen.
+El valor mínimo de pull-up para \SI{3}{\milli\ampere} de bajada es
+$R_{p,\min}=(\SI{3.3}{\volt}-\SI{0.4}{\volt})/\SI{3}{\milli\ampere}\approx\SI{970}{\ohm}$: con
+\SI{2.2}{\kilo\ohm} se podría volver a \SI{400}{\kilo\hertz} ($t_r\approx\SI{230}{\nano\second}$) si
+hiciera falta.
+
+\subsection{Consumo}
+La OLED SSD1306 de 128$\times$64 consume unos \SI{20}{\milli\ampere} con todos los píxeles encendidos
+y $\approx\SI{8}{\milli\ampere}$ con texto\verif; el LED de la tapa, \SI{1.3}{\milli\ampere}; el TTP223,
+unos pocos \si{\micro\ampere}. El pico pasa de \SI{392}{} a \SI{413}{\milli\ampere}
+(tabla~\ref{tab:balance}), dentro de los \SI{600}{\milli\ampere} del HLK-PM01 y del \SI{1}{\ampere} del
+AP7361C. Además, la pantalla se apaga a los \SI{30}{\second} para no gastar el panel.
+
+\subsection{Mecánica de la tapa}
+Se descartó montar un inserto Decora bajo una placa comercial: los tornillos de la placa
+(\SI{96.8}{\milli\meter} entre centros) caen casi en el borde del largo interior de la caja
+(\SI{98.4}{\milli\meter}). La tapa es una sola pieza impresa (figura~\ref{fig:tapa}):
+\begin{itemize}
+  \item Placa de \qtyproduct{105 x 59 x 3}{\milli\meter} para la handy box (o de
+        \qtyproduct{114.3 x 69.85}{\milli\meter} para pared, opción \texttt{-{}-pared}), con dos tornillos
+        6-32 avellanados a las orejas de la caja (\SI{83.3}{\milli\meter}).
+  \item Relieve frontal Decora de \qtyproduct{33 x 66.8}{\milli\meter}, \SI{2}{\milli\meter} de alto.
+  \item Alojamiento inferior de \qtyproduct{32 x 64 x 11}{\milli\meter} con paredes de
+        \SI{1.6}{\milli\meter}; la OLED y el TTP223 quedan contra una piel frontal de
+        \SI{1.2}{\milli\meter}. La OLED se ve por una ventana achaflanada de
+        \qtyproduct{24 x 13}{\milli\meter}; el TTP223 detecta a través del plástico ($\varepsilon_r\approx 2{,}5$--$3$),
+        en la zona marcada con un anillo grabado.
+  \item Un retenedor a presión con costillas empuja los módulos contra la piel y deja una ranura para el
+        cable.
+\end{itemize}
+
+\textbf{Holguras en la caja.} La caja tiene \SI{47.6}{\milli\meter} de fondo. La PCB apoya sobre
+separadores de \SI{6}{\milli\meter}, con su cara superior a \SI{9.2}{\milli\meter} del fondo. Los
+componentes más altos (relé y fuente, $\approx\SI{15.3}{\milli\meter}$\verif) llegan a
+$\approx\SI{24.5}{\milli\meter}$, y el alojamiento de la tapa baja hasta \SI{36.6}{\milli\meter}: quedan
+$\approx\SI{12}{\milli\meter}$ libres. Sobre J3, el conector acoplado mide $\approx\SI{7}{\milli\meter}$, así
+que el cable tiene unos \SI{20}{\milli\meter} para hacer su curva. El cable lleva funda de \SI{300}{\volt}
+porque comparte la caja con los conductores de red.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{tapa_v2.png}
+  \caption{Tapa impresa: frente con ventana de la OLED, punto del LED y anillo táctil (izquierda), y retenedor con costillas y ranura del cable (derecha).}
+  \label{fig:tapa}
+\end{figure}
+
+% =====================================================================
+\section{Firmware}
+% =====================================================================
+
+El firmware usa ESPHome sobre el framework ESP-IDF, que da soporte al ESP32-C6; la configuración
+completa está en \nolinkurl{firmware/plc_esp32_v2.yaml} (pendiente de compilar y probar en placa). La
+automatización que une el interruptor con el relé se ejecuta \emph{en el propio dispositivo}, así que
+cumple RF-2 aunque no haya WiFi ni Home Assistant. Núcleo de la configuración:
+
+\begin{verbatim}
+esphome:
+  name: plc-esp32-v2
+esp32:
+  variant: esp32c6
+  framework:
+    type: esp-idf
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap: {}                      # punto de acceso de respaldo
+captive_portal:
+api:
+  encryption:
+    key: !secret api_key
+ota:
+  - platform: esphome
+    password: !secret ota_password
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+switch:
+  - platform: gpio
+    id: rele
+    name: "Luz"
+    pin: GPIO2
+    restore_mode: RESTORE_DEFAULT_OFF
+
+binary_sensor:
+  - platform: gpio
+    id: interruptor
+    pin:
+      number: GPIO3
+      inverted: true          # SW_IN activo en bajo
+    filters:
+      - delayed_on_off: 50ms
+    on_state:
+      - switch.toggle: rele   # funciona sin red
+
+status_led:
+  pin: GPIO22
+\end{verbatim}
+
+Los secretos se guardan en \texttt{secrets.yaml}, que está excluido de git. La combinación de
+\texttt{on\_state} con \texttt{switch.toggle} hace que cada cambio del interruptor de palanca
+alterne la luz, igual que en un circuito conmutado; para un pulsador se usaría \texttt{on\_press}.
+La integración con Matter u OpenThread queda para una fase posterior.
+
+La tapa (sección~\ref{sec:tapa}) añade el bus I\textsuperscript{2}C a \SI{100}{\kilo\hertz}, la pantalla
+y el botón. Un toque corto alterna el relé y un toque largo solo enciende la pantalla; un
+\texttt{script} en modo \texttt{restart} la apaga a los \SI{30}{\second} de la última actividad:
+
+\begin{verbatim}
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 100kHz           # t_r con la ESD de U5 (ec. tr)
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SSD1306 128x64"
+    address: 0x3C
+binary_sensor:
+  - platform: gpio
+    id: tapa_btn
+    pin: GPIO14               # salida del TTP223, activa en alto
+    on_click:
+      - max_length: 600ms
+        then: [switch.toggle: rele]
+      - min_length: 600ms
+        then: [script.execute: wake_screen]
+\end{verbatim}
+
+% =====================================================================
+\section{Lista de materiales}
+% =====================================================================
+
+\small
+\begin{longtable}{@{}ll>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\caption{Lista de materiales preliminar con la justificación de cada elección.}\label{tab:bom}\\
+\toprule
+Ref. & Cant. & Componente & Encapsulado / huella & Justificación \\
+\midrule
+\endfirsthead
+\toprule
+Ref. & Cant. & Componente & Encapsulado / huella & Justificación \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+U1 & 1 & ESP32-C6-MINI-1-N4 & Módulo SMD & WiFi 6 + 802.15.4, USB nativo, huella oficial. \\
+U2 & 1 & AP7361C-33E-13 & SOT-223 & \SI{1}{\ampere}; pestaña a GND para disipar (D7). Sufijo E (1=IN, 2=GND, 3=OUT); la variante ER tiene el pinout invertido. \\
+U3 & 1 & LTV-814S (terminales anchos) & SMDIP-4 W\SI{9.53}{\milli\meter}, cara inferior & Entrada AC bidireccional; \SI{8}{\milli\meter} de fuga entre lados; código de pedido exacto\verif. \\
+PS1 & 1 & HLK-PM01 & THT & \SI{5}{\volt} / \SI{600}{\milli\ampere} aislada; margen del \SI{35}{\percent}. \\
+K1 & 1 & Omron G5NB-1A-E DC5 & THT & \SI{5}{\ampere}, perfil bajo, bobina de \SI{200}{\milli\watt}. \\
+Q1 & 1 & AO3400A & SOT-23 & Nivel lógico; $V_{DS}=\SI{1.9}{\milli\volt}$ con la bobina. \\
+D1 & 1 & 1N4148W & SOD-123 & Rueda libre para \SI{40}{\milli\ampere}. \\
+F1 & 1 & Fusible TR5 T500mA \SI{250}{\volt} & TR5 & $7\times$ la corriente de entrada; lento. \\
+RV1 & 1 & Varistor 07D241K (\SI{150}{\volt}) & Disco \SI{7}{\milli\meter} & Recorte adecuado a \SI{120}{\volt}. \\
+J1 & 1 & Bornera de 4 vías, \SI{5.08}{\milli\meter} & Phoenix MKDS 1,5 & \SI{300}{\volt}; 1=N, 2=L\_OUT, 3=L, 4=S1. \\
+J2 & 1 & GCT USB4120-03-C (LCSC C3445864) & USB-C vertical, huella propia verificada & USB~2.0 para programar y depurar. \\
+U4 & 1 & USBLC6-2SC6 & SOT-23-6 & ESD en D+/D$-$/VBUS. \\
+D2 & 1 & MBR0530 & SOD-123 & Schottky VBUS $\rightarrow$ +5V; evita retroalimentación. \\
+R11, R12 & 2 & \SI{5.1}{\kilo\ohm} & 0603 & CC1/CC2: dispositivo USB-C. \\
+R1--R3 & 3 & \SI{39}{\kilo\ohm} 1\,\% & 1206 & \SI{41}{\milli\watt} c/u a \SI{120}{\volt}. \\
+R4 & 1 & \SI{47}{\kilo\ohm} & 0603 & Pull-up de SW\_IN; $\tau=\SI{47}{\milli\second}$ con C5. \\
+R5 & 1 & \SI{100}{\kilo\ohm} & 0603 & Pull-down de compuerta. \\
+R6 & 1 & \SI{100}{\ohm} & 0603 & Resistencia de compuerta. \\
+R7, R9, R10 & 3 & \SI{10}{\kilo\ohm} & 0603 & Reset RC y pull-ups de arranque. \\
+R8 & 1 & \SI{1}{\kilo\ohm} & 0603 & LED a \SI{1.3}{\milli\ampere}. \\
+C1, C2 & 2 & \SI{10}{\micro\farad} \SI{10}{\volt} X5R & 0805 & Entrada y salida del LDO. \\
+C3, C8 & 2 & \SI{22}{\micro\farad} \SI{10}{\volt} X5R & 1206 & Reserva para los picos de RF del módulo (D8). \\
+C6 & 1 & \SI{22}{\micro\farad} \SI{10}{\volt} X5R & 0805, cara inferior & Reserva local del riel de \SI{5}{\volt}. \\
+C4 & 1 & \SI{100}{\nano\farad} & 0603 & Desacople de alta frecuencia. \\
+C5, C7 & 2 & \SI{1}{\micro\farad} & 0603 & Filtro de S1 y reset RC. \\
+LED1 & 1 & LED verde & 0603 & Indicador de estado. \\
+SW1 & 1 & Pulsador & PTS810 & BOOT. \\
+TP1--3, TP6--9 & 7 & Pad de prueba (no se compra) & \O{} \SI{1.5}{\milli\meter} & Rieles, UART, EN y BOOT. \\
+H1--H4 & 4 & Agujero M3 (no se compra) & NPTH \O{}\SI{3.2}{\milli\meter} & Fijación en la caja 2$\times$4\,''. \\
+J3 & 1 & JST BM06B-SRSS-TB & JST-SH 6 vías vertical & Cable a la tapa; paso de \SI{1}{\milli\meter}, con retención. \\
+U5 & 1 & ESDA6V1-5SC6 & SOT-23-6, cara inferior & TVS de 5 líneas para lo que sale a la tapa. \\
+R13, R14 & 2 & \SI{4.7}{\kilo\ohm} & 0603, cara inferior & Pull-ups de I\textsuperscript{2}C. \\
+C9 & 1 & \SI{100}{\nano\farad} & 0603, cara inferior & Desacople del \SI{3.3}{\volt} de J3. \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Tapa (fuera de la PCB)}} \\
+--- & 1 & Frente y retenedor impresos & PETG o ASA & \nolinkurl{hardware/tapa/*.stl}. \\
+--- & 1 & OLED 0,96'' SSD1306 I\textsuperscript{2}C & Módulo \qtyproduct{27.3 x 27.8}{\milli\meter} & 128$\times$64, dirección 0x3C. \\
+--- & 1 & Módulo TTP223 & \qtyproduct{15 x 11}{\milli\meter}\verif & Detecta a través de \SI{1.2}{\milli\meter} de plástico. \\
+--- & 1 & LED de \SI{3}{\milli\meter} + \SI{1}{\kilo\ohm} & THT & Punto de luz; \SI{1.3}{\milli\ampere}. \\
+--- & 1 & Cable JST-SH 6 hilos, \SI{10}{\centi\meter} & Con funda de \SI{300}{\volt} & Aislamiento frente a los conductores de red de la caja. \\
+--- & 2 & Tornillo 6-32 cabeza plana & --- & A las orejas de la caja (\SI{83.3}{\milli\meter}). \\
+\end{longtable}
+\normalsize
+
+% =====================================================================
+\section{Plan de verificación}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{Pruebas y criterios de aceptación.}
+\label{tab:pruebas}
+\small
+\begin{tabularx}{\textwidth}{@{}lLL@{}}
+\toprule
+Etapa & Prueba & Criterio de aceptación \\
+\midrule
+Diseño & ERC y DRC con \texttt{kicad-cli}, incluidas las reglas entre zonas HV y LV & 0 violaciones \\
+Diseño & Simulación en ngspice de la entrada S1 a \SI{100}{\volt} y \SI{140}{\volt}, \SI{60}{\hertz} & \net{SW_IN} $<\SI{0.8}{\volt}$ a \SI{100}{\volt}; $P_R<\SI{50}{\percent}$ de su potencia nominal a \SI{140}{\volt} \\
+Diseño & Revisión del render 3D & Antena libre, ranura presente, distancias cumplidas \\
+Diseño & Encaje virtual de PCB, cable y tapa en la caja (Blender) & Sin interferencias; $\geq\SI{5}{\milli\meter}$ entre la tapa y el componente más alto \\
+Banco sin red & Tapa: OLED, toque a través del plástico, LED y apagado de la pantalla & Detección fiable con dedo seco y húmedo; sin falsos disparos en 24 h \\
+Banco sin red & Alimentación de \SI{5}{\volt} de laboratorio: arranque, programación por USB, relé, LED & Funciona; consumo dentro de la tabla~\ref{tab:balance} \\
+Banco sin red & Transmisión WiFi sostenida durante 10 minutos & Temperatura del LDO $<\SI{100}{\celsius}$; sin reinicios \\
+Banco con red & Transformador de aislamiento + lámpara en serie; con variac, \SIrange{108}{132}{\volt} & S1 detecta en todo el rango; sin calentamiento anormal \\
+Térmica & 1 hora a \SI{5}{\ampere} dentro de la caja cerrada & Ningún componente supera su temperatura nominal \\
+Robustez & 1000 ciclos de conmutación y cortes de energía repetidos & Sin bloqueos; el estado se restaura según la configuración \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Riesgos, seguridad y limitaciones}
+% =====================================================================
+\begin{itemize}
+  \item \textbf{Seguridad eléctrica:} el equipo no tiene certificación. Es para uso personal y
+        académico, no para venta. Las pruebas con red se hacen con transformador de aislamiento.
+  \item \textbf{Neutro obligatorio:} la fuente necesita L y N en la caja. Muchas instalaciones antiguas
+        solo llevan la fase al interruptor.
+  \item \textbf{Cargas LED:} su corriente de arranque puede soldar los contactos del relé.
+  \item \textbf{RF dentro de la caja metálica:} la handy box es de acero y solo la tapa impresa deja
+        salir la señal; la antena queda a $\approx\SI{11}{\milli\meter}$ de la pared del extremo. Hay que
+        medir el RSSI con la tapa puesta; si no alcanza, usar caja plástica o el ESP32-C6-MINI-1U con
+        antena externa.
+  \item \textbf{Temperatura del LDO:} resuelta con D7 (SOT-223 sobre el plano de GND); pendiente de confirmar en banco.
+  \item \textbf{Capacidad de ruptura del fusible:} hay que verificarla frente a la corriente de falla de
+        la instalación.
+  \item \textbf{Caja:} debe ser de material ignífugo UL94 V-0. El PLA y el PETG impresos en 3D no lo son.
+  \item \textbf{Tapa impresa:} es la única barrera entre el usuario y la MBTS; el PETG/ASA no es V-0 y
+        su rigidez dieléctrica depende del relleno. Imprimir el frente con relleno del \SI{100}{\percent}
+        en la piel y buscar un filamento V-0 para la versión definitiva.
+\end{itemize}
+
+% =====================================================================
+\section{Decisiones de diseño}\label{sec:decisiones}
+% =====================================================================
+\begin{table}[H]
+\centering
+\caption{Registro de decisiones.}
+\small
+\begin{tabularx}{\textwidth}{@{}clLc@{}}
+\toprule
+\# & Decisión & Elección & Estado \\
+\midrule
+D1 & Microcontrolador & ESP32-C6-MINI-1 & Adoptada \\
+D2 & Fuente & HLK-PM01 & Adoptada \\
+D3 & Número de canales & 1 & Adoptada \\
+D4 & Una placa o dos & Una; dos apiladas si no cabe & Adoptada \\
+D5 & Ensamblado & Manual (huellas HandSolder) & Adoptada \\
+D6 & Tensión de red & \SI{120}{\volt} / \SI{60}{\hertz} & Adoptada \\
+D7 & Regulador de 3,3\,V & AP7361C-33E en SOT-223, pestaña a GND & Adoptada \\
+D8 & Desacople del módulo & $2\times\SI{22}{\micro\farad}$ en 1206 (C3, C8) & Adoptada \\
+D9 & Orden de la bornera & 1=N, 2=L\_OUT, 3=L, 4=S1 (fijado por el layout de rev.~0.3) & Adoptada \\
+D10 & Tamaño de la placa & \qtyproduct{50 x 71.5}{\milli\meter} para caja 2$\times$4\,''; dos apiladas en una V2.1 & Adoptada \\
+D11 & Programación & USB-C vertical GCT USB4120-03-C + USBLC6-2SC6 + MBR0530 & Adoptada \\
+D12 & Fijación & 4 agujeros M3; $\geq\SI{3}{\milli\meter}$ de cobre HV al agujero & Adoptada \\
+D13 & Tapa e interfaz & Tapa impresa de una pieza con OLED 0,96'', TTP223 y LED, conectada por J3 (JST-SH) con ESD; tapa aislante obligatoria & Adoptada \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Trabajo futuro}\label{sec:futuro}
+% =====================================================================
+\begin{enumerate}
+  \item Validar los valores marcados con \verif{} contra las hojas de datos y simular la entrada S1 en ngspice.
+  \item Revisión manual de la PCB en KiCad (estética de la serigrafía, optimización de pistas del autorruteador) y pedido del prototipo.
+  \item Compilar y probar el firmware ESPHome (\nolinkurl{firmware/plc_esp32_v2.yaml}) en una placa de desarrollo ESP32-C6 con la OLED y el TTP223.
+  \item Imprimir la tapa, medir el ajuste real de los módulos (las dimensiones de la OLED varían entre fabricantes) y ajustar \nolinkurl{gen_tapa.py}.
+  \item Fase 2 de la tapa: una placa propia con TTP223, pad de cobre, LED y conector, en lugar de los módulos sueltos.
+  \item Fabricar el prototipo y ejecutar el plan de verificación.
+  \item Revisión V2.1: medición de energía (BL0942 con aislamiento), conmutación en cruce por cero y Matter.
+\end{enumerate}
+
+% =====================================================================
+\appendix
+\section{Asignación de pines del ESP32-C6-MINI-1}\label{ap:pines}
+% =====================================================================
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lllL@{}}
+\toprule
+GPIO & Red & Dirección & Notas \\
+\midrule
+GPIO2 & \net{RELAY_DRV} & Salida & Sin función de arranque; R5 de pull-down en la compuerta. \\
+GPIO3 & \net{SW_IN} & Entrada & Activa en bajo; R4 de \SI{47}{\kilo\ohm} + C5 de \SI{1}{\micro\farad}. \\
+GPIO22 & \net{LED_STATUS} & Salida & LED + \SI{1}{\kilo\ohm}. \\
+GPIO9 & \net{BOOT} & Entrada & Pin de arranque; pull-up de \SI{10}{\kilo\ohm} y pulsador a GND. \\
+GPIO8 & \net{IO8_STRAP} & --- & Pin de arranque; pull-up de \SI{10}{\kilo\ohm}; no se usa. \\
+EN & \net{EN} & --- & RC de \SI{10}{\kilo\ohm} / \SI{1}{\micro\farad}; TP8. \\
+GPIO12 / 13 & \net{USB_DM} / \net{USB_DP} & --- & USB-Serial-JTAG al USB-C J2, a través de U4. \\
+TXD0 / RXD0 & \net{U0TXD} / \net{U0RXD} & --- & UART0 de respaldo; TP6 y TP7. \\
+GPIO6 / 7 & \net{I2C_SDA} / \net{I2C_SCL} & E/S & J3.3 / J3.4, OLED (0x3C); R13/R14 de \SI{4.7}{\kilo\ohm}. \\
+GPIO14 & \net{TAPA_BTN} & Entrada & J3.5, salida del TTP223 (activa en alto). \\
+GPIO18 & \net{TAPA_LED} & Salida & J3.6, LED de la tapa. \\
+GPIO4, 5, 15 & --- & --- & Pines de arranque y JTAG: sin conectar. \\
+Resto & --- & --- & Sin conectar (marcados en el esquemático). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Esquemático de la versión 1}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{esquematico_v1.png}
+  \caption{Esquemático de la V1, como referencia del análisis de la tabla~\ref{tab:defectos}.}
+  \label{fig:v1sch}
+\end{figure}
+
+\section{Herramientas y reproducibilidad}
+\begin{itemize}
+  \item KiCad 10.0.8 (AppImage) y \texttt{kicad-cli} para ERC, DRC, netlist, exportación a PDF/SVG,
+        Gerbers y render 3D.
+  \item Generador del esquemático: \texttt{hardware/scripts/gen\_schematic.py} (Python 3, sin dependencias externas).
+  \item Constructor de la PCB: \texttt{hardware/scripts/build\_pcb.py}, ejecutado con el Python del AppImage de KiCad (API \texttt{pcbnew}); etapas \texttt{place}, \texttt{hv}, \texttt{dsn}, \texttt{ses}, \texttt{hvfix}, \texttt{finish} y \texttt{silk}.
+  \item Símbolo, huella y modelo 3D del USB-C: \texttt{easyeda2kicad} 1.0.1 (pieza LCSC C3445864), con la huella corregida a mano contra el plano de GCT (\texttt{hardware/lib/}).
+  \item Freerouting 2.5.0 (Java 25) para el autorruteo de la baja tensión.
+  \item Tapa: \nolinkurl{hardware/tapa/gen_tapa.py} (Blender 4.0, geometría por script con booleanas exactas) genera los STL; \nolinkurl{docs/animacion/encaje_caja.py} monta PCB, cable y tapa en la caja y renderiza la animación.
+  \item Servidor MCP de KiCad (Seeed Studio) para analizar el diseño de forma asistida.
+  \item Especificación de origen: \texttt{docs/especificacion\_tecnica.md} (rev.~4).
+\end{itemize}
+
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+\begin{enumerate}[label={[\arabic*]}]
+  \item Espressif Systems, \emph{ESP32-C6-MINI-1 / MINI-1U Datasheet} y \emph{ESP32-C6 Hardware Design Guidelines}.
+  \item Hi-Link, \emph{HLK-PM01 AC-DC Power Module Datasheet}.
+  \item Omron, \emph{G5NB Power PCB Relay Datasheet}.
+  \item Lite-On, \emph{LTV-814 / LTV-824 AC Input Photocoupler Datasheet}.
+  \item Alpha \& Omega Semiconductor, \emph{AO3400A N-Channel MOSFET Datasheet}.
+  \item Diodes Inc., \emph{AP7361C 1\,A Low Dropout Linear Regulator Datasheet} (y \emph{AP2112}, para el análisis de la rev.~0.1).
+  \item IEC 60664-1, \emph{Insulation coordination for equipment within low-voltage supply systems}.
+  \item IPC-2221, \emph{Generic Standard on Printed Board Design}.
+  \item ESPHome, documentación oficial: \url{https://esphome.io}.
+\end{enumerate}
+
+\end{document}
