@@ -21,9 +21,16 @@ _autosave-*
 *.blend1
 docs/animacion/pcb_v2.glb
 
-# ESPHome
-firmware/secrets.yaml
-firmware/.esphome/
+# ESPHome (legado)
+firmware/legacy_esphome/secrets.yaml
+firmware/legacy_esphome/.esphome/
+
+# ESP-IDF (sdkconfig se regenera desde sdkconfig.defaults; dependencies.lock sí se versiona)
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/test/host/test_input_logic
 
 # Python
 __pycache__/

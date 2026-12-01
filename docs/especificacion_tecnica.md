@@ -271,7 +271,7 @@ esp32-smart-switch/
 │   ├── scripts/              ← gen_schematic.py y build_pcb.py (generan el diseño)
 │   ├── fab/                  ← Gerbers, taladros, BOM y posiciones
 │   └── tapa/                 ← tapa imprimible (gen_tapa.py y STL)
-├── firmware/                 ← configuración ESPHome
+├── firmware/                 ← firmware propio ESP-IDF v6.1 (legacy_esphome/ como referencia)
 └── docs/                     ← este documento, informe LaTeX, auditoría y animación
 ```
 
@@ -285,7 +285,7 @@ La versión 1 (placa de 2 relés con ESP32 DevKit) queda en el repositorio origi
 3. Simulación de la entrada S1.
 4. ✅ Ubicación, netclasses, reglas HV/LV y DRC.
 5. ✅ Ruteo (HV y masa del USB-C a mano por script, LV con Freerouting), render 3D y revisión de aislamiento: PCB de 50 × 71,5 mm con USB-C y agujeros M3.
-6. ✅ Firmware ESPHome inicial (`firmware/plc_esp32_v2.yaml`), pendiente de compilar y probar en una placa de desarrollo C6.
+6. ✅ Firmware ESPHome inicial (ahora en `firmware/legacy_esphome/`). **2026-12-01: se sustituye por firmware propio en ESP-IDF v6.1** (`firmware/main/`), pendiente de probar en una placa de desarrollo C6.
 6b. ✅ Rev. 4: interfaz de tapa (J3 + ESD) y tapa imprimible con OLED y botón táctil (D13).
 7. Fabricación del prototipo y pruebas de banco (§10).
 8. Revisión V2.1: medición de consumo (BL0942 con aislamiento), Matter.

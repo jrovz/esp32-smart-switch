@@ -1,0 +1,19 @@
+# Configuración base del firmware PLC_ESP32 V2. Lo que no está aquí sale de Kconfig.
+CONFIG_IDF_TARGET="esp32c6"
+
+# Flash del ESP32-C6-MINI-1-N4 y particiones con dos ranuras OTA (preparado para actualizar sin cable)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_TWO_OTA=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Consola y logs por el USB-Serial-JTAG integrado (conector USB-C J2)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Watchdog de tareas: si la tarea de control se cuelga, el chip se reinicia
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+
+# LVGL para la OLED de la tapa (sin lv_conf.h: todo por Kconfig)
+CONFIG_LV_CONF_SKIP=y
+CONFIG_LV_FONT_MONTSERRAT_12=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
