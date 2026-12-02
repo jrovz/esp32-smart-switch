@@ -44,11 +44,11 @@ static bool read_btn(void)
 #endif
 }
 
-static void post(app_event_t ev)
+static void post(app_ev_type_t type, proto_source_t src)
 {
-    /* Se llama desde la tarea de esp_timer: nunca bloquear. */
-    if (xQueueSend(g_app_events, &ev, 0) != pdTRUE) {
-        ESP_LOGW(TAG, "cola llena, evento %d descartado", ev);
+    /* Se llama desde la tarea de esp_timer: app_post nunca bloquea. */
+    if (!app_post((app_event_t){.type = type, .source = src})) {
+        ESP_LOGW(TAG, "cola llena, evento %d descartado", type);
     }
 }
 
@@ -57,16 +57,19 @@ static void sample_cb(void *arg)
     uint32_t t = now_ms();
 
     if (debounce_update(&s_s1, read_s1(), t) && s1_should_toggle(S1_MODE, s_s1.stable)) {
-        post(APP_EV_TOGGLE_S1);
+        post(APP_EV_TOGGLE, PROTO_SRC_S1);
     }
 
     debounce_update(&s_btn_db, read_btn(), t);
     switch (click_update(&s_btn, s_btn_db.stable, t)) {
     case CLICK_SHORT:
-        post(APP_EV_TOGGLE_BUTTON);
+        post(APP_EV_BUTTON_SHORT, PROTO_SRC_BUTTON);
         break;
     case CLICK_LONG:
-        post(APP_EV_WAKE_SCREEN);
+        post(APP_EV_WAKE_SCREEN, PROTO_SRC_BUTTON);
+        break;
+    case CLICK_SETUP:
+        post(APP_EV_SETUP_MODE, PROTO_SRC_BUTTON);
         break;
     default:
         break;
@@ -107,10 +110,11 @@ void inputs_start(void)
     uint32_t t = now_ms();
     debounce_init(&s_s1, read_s1(), CONFIG_APP_S1_DEBOUNCE_MS, t);
     debounce_init(&s_btn_db, read_btn(), CONFIG_APP_BTN_DEBOUNCE_MS, t);
-    click_init(&s_btn, CONFIG_APP_BTN_LONG_MS);
+    click_init(&s_btn, CONFIG_APP_BTN_LONG_MS, CONFIG_APP_BTN_SETUP_MS);
     /* Si el botón ya está activo al arrancar, se ignora hasta que se suelte. */
     s_btn.pressed = s_btn_db.stable;
     s_btn.long_fired = s_btn_db.stable;
+    s_btn.setup_fired = s_btn_db.stable;
 
     ESP_LOGI(TAG, "S1 en modo %s, estado inicial %s",
              S1_MODE == S1_MODE_PUSH ? "pulsador" : "palanca", s_s1.stable ? "cerrado" : "abierto");

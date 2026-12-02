@@ -2,7 +2,7 @@
 
 > **Estado:** rev. 4 (2026-11-30): red de **120 VAC / 60 Hz**; D7–D13 adoptadas (USB-C vertical, agujeros M3 para caja 2×4" y tapa con OLED + botón táctil por J3); esquemático y PCB implementados en `hardware/`, tapa imprimible en `hardware/tapa/`, firmware en `firmware/` (ver `docs/informe/informe_v2.pdf`)
 > **Alcance:** módulo de domótica de 1 canal, alimentado de la red de **120 VAC / 60 Hz**, para instalar dentro de la caja de un interruptor de pared.
-> **Herramientas:** KiCad 10 (esquemático y PCB), `kicad-cli` (ERC, DRC, render y exportación), ESPHome (firmware).
+> **Herramientas:** KiCad 10 (esquemático y PCB), `kicad-cli` (ERC, DRC, render y exportación), ESP-IDF v6.1 (firmware propio; ESPHome solo como referencia histórica).
 
 Los valores marcados con **⚠ verificar** son preliminares: se confirman con el datasheet o con simulación antes de cerrar el esquemático.
 
@@ -30,7 +30,7 @@ Rediseñar la tarjeta `PLC_ESP32.V1` como un dispositivo **pequeño, seguro y f�
 ### 3.1 Funcionales
 - **RF-1:** encender y apagar 1 carga AC mediante un relé.
 - **RF-2:** leer el interruptor de pared existente (palanca o pulsador) en el borne S1 y alternar la carga, **incluso sin WiFi**.
-- **RF-3:** control remoto por la API nativa de ESPHome y Home Assistant, más un servidor web local como respaldo.
+- **RF-3:** control remoto desde la [estación central](https://github.com/jrovz/esp32-estacion-central) por MQTT (protocolo `plc/v1`; el interruptor abre la conexión), más una página web local en cada interruptor como respaldo. *(2026-12-01: sustituye a la API de ESPHome y Home Assistant.)*
 - **RF-4:** actualización OTA del firmware.
 - **RF-5:** LED de estado y botón BOOT/reset accesibles en el banco de pruebas.
 - **RF-6:** recuperar el último estado del relé tras un corte de luz (configurable).
@@ -229,7 +229,20 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 
 Al cerrar el esquemático se añaden los códigos de LCSC o del proveedor elegido, si se encarga la placa ensamblada.
 
-## 9. Firmware (ESPHome)
+## 9. Firmware
+
+**Desde 2026-12-01 el firmware es propio, en ESP-IDF v6.1** (`firmware/main/`). La red sigue la
+[arquitectura](https://github.com/jrovz/esp32-estacion-central/blob/main/docs/arquitectura.md) y el
+[protocolo](https://github.com/jrovz/esp32-estacion-central/blob/main/docs/protocolo.md) definidos en el repo de la central:
+
+- **Particiones propias:** dos ranuras OTA de 1984 KB, sin factory. Con WiFi, MQTT y mDNS, la imagen 0.2.0 ocupa 1,36 MB y no cabía en las ranuras de 1 MB.
+- **WiFi:** credenciales en NVS. Reconexión con espera creciente de 1 a 60 s, **sin reiniciar nunca**.
+- **Red de configuración `PLC-xxxxxx`:** se abre al arrancar sin credenciales o con 5 s de pulsación en la tapa, y se cierra sola a los 10 min. Ofrece una página en `http://192.168.4.1/`.
+- **MQTT:** busca la central por mDNS (`_mqtt._tcp`, `role=plc-central`) o usa un broker fijo. Publica `status` (con última voluntad), `info`, `state` y `health`, y atiende `set`, `toggle`, `identify`, `reboot` y `unadopt`, respondiendo con un `ack`.
+- **Alta:** sin token se conecta como `adopt` y se anuncia. La central aprueba y el instalador confirma tocando la tapa (≤ 60 s). Sin esa confirmación no se acepta ningún token.
+- **Concurrencia:** solo la tarea de control mueve el relé. Ni ella ni el muestreo de entradas esperan nunca a la red: las publicaciones pasan por la cola de la tarea `link_tx`.
+
+La configuración ESPHome original, como referencia histórica (`firmware/legacy_esphome/`):
 
 - Plataforma `esp32` con variante `esp32c6` y framework `esp-idf`.
 - Componentes:
@@ -286,6 +299,7 @@ La versión 1 (placa de 2 relés con ESP32 DevKit) queda en el repositorio origi
 4. ✅ Ubicación, netclasses, reglas HV/LV y DRC.
 5. ✅ Ruteo (HV y masa del USB-C a mano por script, LV con Freerouting), render 3D y revisión de aislamiento: PCB de 50 × 71,5 mm con USB-C y agujeros M3.
 6. ✅ Firmware ESPHome inicial (ahora en `firmware/legacy_esphome/`). **2026-12-01: se sustituye por firmware propio en ESP-IDF v6.1** (`firmware/main/`), pendiente de probar en una placa de desarrollo C6.
+6c. ✅ Firmware 0.2.0: WiFi, red de configuración, MQTT y alta con confirmación física (compila; tests en el PC). Pendiente de probar en placa con `tools/sim_central.py`.
 6b. ✅ Rev. 4: interfaz de tapa (J3 + ESD) y tapa imprimible con OLED y botón táctil (D13).
 7. Fabricación del prototipo y pruebas de banco (§10).
 8. Revisión V2.1: medición de consumo (BL0942 con aislamiento), Matter.

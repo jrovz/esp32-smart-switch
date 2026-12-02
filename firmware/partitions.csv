@@ -1,0 +1,9 @@
+# Flash de 4 MB del ESP32-C6-MINI-1-N4.
+# Sin partición factory: dos ranuras OTA de 1984 KB, porque con WiFi, MQTT y la página
+# web el firmware ya no cabe en las ranuras de 1 MB de la tabla "two OTA" de ESP-IDF.
+# Name,     Type, SubType, Offset,   Size
+nvs,        data, nvs,     0x9000,   0x6000
+otadata,    data, ota,     0xf000,   0x2000
+phy_init,   data, phy,     0x11000,  0x1000
+ota_0,      app,  ota_0,   0x20000,  0x1F0000
+ota_1,      app,  ota_1,   0x210000, 0x1F0000

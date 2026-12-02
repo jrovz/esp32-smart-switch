@@ -1,10 +1,14 @@
 # Configuración base del firmware PLC_ESP32 V2. Lo que no está aquí sale de Kconfig.
 CONFIG_IDF_TARGET="esp32c6"
 
-# Flash del ESP32-C6-MINI-1-N4 y particiones con dos ranuras OTA (preparado para actualizar sin cable)
+# Flash del ESP32-C6-MINI-1-N4 y particiones propias con dos ranuras OTA de 1984 KB (partitions.csv)
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-CONFIG_PARTITION_TABLE_TWO_OTA=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Optimizar en tamaño: el firmware con red debe dejar margen en cada ranura OTA
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 
 # Consola y logs por el USB-Serial-JTAG integrado (conector USB-C J2)
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
@@ -17,3 +21,10 @@ CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
 CONFIG_LV_CONF_SKIP=y
 CONFIG_LV_FONT_MONTSERRAT_12=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
+
+# Red: el servidor HTTP del portal de configuración y los avisos de MQTT
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_MQTT_PROTOCOL_311=y
+
+# mDNS sin la consola de depuración (no se usa el componente console)
+CONFIG_MDNS_ENABLE_CONSOLE_CLI=n
