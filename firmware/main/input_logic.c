@@ -32,12 +32,14 @@ bool s1_should_toggle(s1_mode_t mode, bool active)
     return mode == S1_MODE_TOGGLE ? true : active;
 }
 
-void click_init(click_t *c, uint32_t long_ms)
+void click_init(click_t *c, uint32_t long_ms, uint32_t setup_ms)
 {
     c->pressed = false;
     c->long_fired = false;
+    c->setup_fired = false;
     c->press_ms = 0;
     c->long_ms = long_ms;
+    c->setup_ms = setup_ms;
 }
 
 click_event_t click_update(click_t *c, bool pressed, uint32_t now_ms)
@@ -45,13 +47,19 @@ click_event_t click_update(click_t *c, bool pressed, uint32_t now_ms)
     if (pressed && !c->pressed) {
         c->pressed = true;
         c->long_fired = false;
+        c->setup_fired = false;
         c->press_ms = now_ms;
         return CLICK_NONE;
     }
     if (pressed && c->pressed) {
-        if (!c->long_fired && (uint32_t)(now_ms - c->press_ms) >= c->long_ms) {
+        uint32_t held = now_ms - c->press_ms;
+        if (!c->long_fired && held >= c->long_ms) {
             c->long_fired = true;
             return CLICK_LONG;
+        }
+        if (c->long_fired && !c->setup_fired && c->setup_ms > c->long_ms && held >= c->setup_ms) {
+            c->setup_fired = true;
+            return CLICK_SETUP;
         }
         return CLICK_NONE;
     }

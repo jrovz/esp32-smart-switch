@@ -38,3 +38,8 @@ __pycache__/
 .venv/
 venv/
 .env
+firmware/test/host/test_proto
+firmware/test/host/cJSON.o
+
+# Configuración local de Claude Code / MCP (rutas absolutas de cada equipo)
+.mcp.json

@@ -38,16 +38,20 @@ typedef enum {
     CLICK_NONE,
     CLICK_SHORT, /* al soltar, si duró menos que long_ms */
     CLICK_LONG,  /* en cuanto se cumple long_ms, sin esperar a soltar */
+    CLICK_SETUP, /* en cuanto se cumple setup_ms (> long_ms), manteniendo la misma pulsación */
 } click_event_t;
 
 typedef struct {
     bool pressed;
     bool long_fired;
+    bool setup_fired;
     uint32_t press_ms;
     uint32_t long_ms;
+    uint32_t setup_ms;
 } click_t;
 
-void click_init(click_t *c, uint32_t long_ms);
+/* setup_ms debe ser mayor que long_ms; 0 desactiva CLICK_SETUP. */
+void click_init(click_t *c, uint32_t long_ms, uint32_t setup_ms);
 
 /* Llamar en cada muestreo con el estado ya filtrado del botón. */
 click_event_t click_update(click_t *c, bool pressed, uint32_t now_ms);

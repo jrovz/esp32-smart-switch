@@ -4,7 +4,7 @@ Módulo domótico de **1 canal para 120 VAC / 60 Hz** que se instala dentro de u
 
 - con el interruptor de pared de siempre;
 - con un botón táctil en la tapa;
-- de forma remota desde una interfaz propia (en desarrollo).
+- de forma remota desde la [estación central](https://github.com/jrovz/esp32-estacion-central) de la casa, por MQTT.
 
 Una pantalla OLED en la tapa muestra el estado de la luz. Es la versión 2 (PLC_ESP32 V2) del proyecto [scholarESP32](https://github.com/jrovz/scholarESP32), rediseñada desde cero para que sea más pequeña, más segura y más fácil de instalar.
 
@@ -22,8 +22,9 @@ Una pantalla OLED en la tapa muestra el estado de la luz. Es la versión 2 (PLC_
 |---|---|
 | **Control de carga** | Relé Omron G5NB de 5 A a 120 VAC (600 W resistivos) |
 | **Interruptor de pared** | Lee el interruptor existente (de palanca o pulsador) en el borne S1 a través de un optoacoplador. Funciona **sin WiFi**: la lógica corre en el propio ESP32 |
-| **Tapa con pantalla y botón** | OLED de 0,96" con el estado, la hora y la señal WiFi. Botón táctil (TTP223) detrás del plástico: un toque alterna la luz y un toque largo enciende la pantalla. LED de estado. La pantalla se apaga sola a los 30 s |
-| **Control remoto** | Firmware propio en ESP-IDF; la interfaz de red (WiFi, app propia y OTA) está en desarrollo. La tabla de particiones ya reserva dos ranuras OTA |
+| **Tapa con pantalla y botón** | OLED de 0,96" con el estado de la luz, de la WiFi y de la conexión con la central. Botón táctil (TTP223) detrás del plástico: un toque alterna la luz, un toque largo enciende la pantalla y **5 s** abren la red de configuración. LED de estado. La pantalla se apaga sola a los 30 s |
+| **Control remoto** | Se conecta por sí solo a la [estación central](https://github.com/jrovz/esp32-estacion-central) por MQTT: estado en tiempo real, órdenes con confirmación y alta con confirmación física. Sigue funcionando en local si la red o la central caen |
+| **Configuración WiFi** | Red propia `PLC-xxxxxx` con una página web para elegir la red y poner nombre al interruptor, sin apps |
 | **Memoria de estado** | Recupera el último estado del relé tras un corte de luz (configurable) |
 | **Programación y depuración** | USB-C vertical (USB-Serial-JTAG nativo del ESP32-C6), con protección ESD |
 | **Conectividad** | ESP32-C6: WiFi 6 a 2,4 GHz, Bluetooth LE y 802.15.4 (Thread/Zigbee para una futura versión con Matter) |
@@ -91,7 +92,7 @@ El script [`gen_tapa.py`](hardware/tapa/gen_tapa.py) (Blender) genera los STL. C
 
 ### Firmware
 
-Firmware propio en **ESP-IDF v6.1** (C, FreeRTOS), en [`firmware/`](firmware/). El interruptor de pared y el botón de la tapa actúan en local, sin red. La configuración antigua de ESPHome queda como referencia en [`firmware/legacy_esphome/`](firmware/legacy_esphome/).
+Firmware propio en **ESP-IDF v6.1** (C, FreeRTOS), en [`firmware/`](firmware/). El interruptor de pared y el botón de la tapa actúan en local, sin red. La parte de red sigue la [arquitectura del sistema](https://github.com/jrovz/esp32-estacion-central/blob/main/docs/arquitectura.md) y el [protocolo `plc/v1`](https://github.com/jrovz/esp32-estacion-central/blob/main/docs/protocolo.md): el interruptor abre la conexión con la central, nunca al revés. La configuración antigua de ESPHome queda como referencia en [`firmware/legacy_esphome/`](firmware/legacy_esphome/).
 
 | Módulo | Función |
 |---|---|
@@ -100,9 +101,14 @@ Firmware propio en **ESP-IDF v6.1** (C, FreeRTOS), en [`firmware/`](firmware/). 
 | [`inputs.c`](firmware/main/inputs.c) + [`input_logic.c`](firmware/main/input_logic.c) | Muestreo cada 5 ms con antirrebote. S1 en modo palanca o pulsador; toque corto o largo en la tapa. Pull-down interno en GPIO14 para que no flote sin la tapa |
 | [`state_store.c`](firmware/main/state_store.c) | Estado del relé en NVS, guardado 3 s después del último cambio |
 | [`ui.c`](firmware/main/ui.c) | OLED SSD1306 con LVGL 9; se apaga sola y el equipo sigue funcionando si la pantalla no responde |
-| [`app_main.c`](firmware/main/app_main.c) | Tarea de control (única que cambia el relé), cola de eventos y watchdog |
+| [`app_main.c`](firmware/main/app_main.c) | Tarea de control (única que cambia el relé), cola de eventos con el origen de cada cambio y watchdog |
+| [`settings.c`](firmware/main/settings.c) | Identidad (MAC) y ajustes en NVS: WiFi, nombre, habitación, token y broker |
+| [`wifi_mgr.c`](firmware/main/wifi_mgr.c) | WiFi con reconexión de 1 a 60 s sin reiniciar nunca, y red de configuración `PLC-xxxxxx` |
+| [`prov_portal.c`](firmware/main/prov_portal.c) | Página de la red de configuración (`http://192.168.4.1/`) |
+| [`mqtt_link.c`](firmware/main/mqtt_link.c) | Busca la central por mDNS, se conecta por MQTT, publica estado y salud, atiende órdenes y gestiona el alta |
+| [`proto.c`](firmware/main/proto.c) | Lógica pura del protocolo (lectura de órdenes, mensajes, alta, espera de reconexión), probada en el PC |
 
-Las opciones (tipo de interruptor, estado al arrancar, tiempos) están en `idf.py menuconfig` → *PLC_ESP32 V2*. La lógica de entradas tiene tests que corren en el PC: `make -C firmware/test/host`.
+Las opciones (tipo de interruptor, estado al arrancar, tiempos, red) están en `idf.py menuconfig` → *PLC_ESP32 V2*. La lógica de entradas y del protocolo tiene tests que corren en el PC: `make -C firmware/test/host` (la primera vez, `idf.py reconfigure` descarga cJSON).
 
 ## Asignación de pines (ESP32-C6-MINI-1)
 
@@ -128,6 +134,7 @@ esp32-smart-switch/
 │   ├── fab/                     Gerbers + taladros (zip), BOM y posiciones
 │   └── tapa/                    gen_tapa.py y STL de la tapa
 ├── firmware/                    firmware propio ESP-IDF (main/, test/host/) y legacy_esphome/
+├── tools/                       sim_central.py (simulador de la central) y broker de desarrollo
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
@@ -158,6 +165,26 @@ idf.py build
 idf.py -p /dev/ttyACM0 flash monitor     # por el USB-C de la placa
 ```
 
+> La versión 0.2.0 cambia la tabla de particiones (dos ranuras OTA de 1984 KB). Hay que grabarla por USB; la memoria de estado (NVS) se conserva.
+
+**Conectarlo a la red y a la central:**
+
+1. Al primer arranque, o manteniendo la tapa pulsada **5 s**, el interruptor abre la red WiFi `PLC-xxxxxx`. La OLED muestra su nombre.
+2. Conéctate a esa red desde el móvil y abre `http://192.168.4.1/`. Elige tu WiFi, escribe la contraseña y, si quieres, el nombre del interruptor ("Sala").
+3. El interruptor se conecta a tu WiFi y busca la central por mDNS. Sin alta, se anuncia como *pendiente*.
+4. Aprueba el alta en la central. El LED de la tapa parpadea: **toca la tapa antes de 60 s** para confirmarla. Sin ese toque no acepta credenciales.
+
+Mientras no exista la estación central, se puede probar con el simulador desde el PC:
+
+```bash
+sudo apt install mosquitto && pip install "paho-mqtt>=2"
+mosquitto -c tools/mosquitto-dev.conf                                  # broker de desarrollo
+avahi-publish -s plc-central _mqtt._tcp 1883 role=plc-central          # anuncio mDNS de la "central"
+python3 tools/sim_central.py monitor                                   # ver todos los mensajes
+python3 tools/sim_central.py adopt <id> --name Sala --room sala        # el id sale en el monitor
+python3 tools/sim_central.py cmd <id> toggle
+```
+
 **Regenerar el diseño** (KiCad 10.0.8 AppImage, Freerouting 2.5.0 y Java 25):
 
 ```bash
@@ -180,6 +207,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - **Programar siempre con la red desconectada** hasta validar el aislamiento del prototipo.
 - **Tapa:** la tapa impresa es la barrera entre el usuario y la baja tensión, así que debe ser aislante. El PETG y el ASA no son UL94 V-0; para un uso definitivo, usa un material ignífugo.
 - **Neutro:** el módulo necesita neutro en la caja. Muchas instalaciones antiguas solo llevan la fase al interruptor.
+- **Red (v1):** el tráfico MQTT va en claro dentro de la LAN y la red de configuración `PLC-xxxxxx` es abierta (se abre con presencia física y se cierra sola a los 10 min). La contraseña WiFi y el token se guardan en NVS sin cifrar. TLS y cifrado de flash quedan para el endurecimiento de producción.
 - **WiFi:** la handy box de acero atenúa la señal. Mide la intensidad de señal (RSSI) con la tapa puesta; si no alcanza, usa una caja plástica o el ESP32-C6-MINI-1U con antena externa.
 
 ## Estado y próximos pasos
@@ -188,8 +216,9 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - [x] Esquemático y PCB (rev. 4) con ERC y DRC limpios, y auditoría
 - [x] Tapa imprimible y animación del montaje
 - [x] Firmware propio ESP-IDF: relé, S1, botón de la tapa, OLED y NVS (compila; tests de lógica en el PC)
-- [ ] Probar el firmware en una placa de desarrollo ESP32-C6
-- [ ] Interfaz de red propia: WiFi con aprovisionamiento, control remoto y OTA
+- [x] Red: WiFi con red de configuración, conexión MQTT con la central, órdenes y alta con confirmación física (compila; tests en el PC; **sin probar en placa**)
+- [ ] Probar el firmware en una placa de desarrollo ESP32-C6, con `tools/sim_central.py`
+- [ ] Configuración remota, página local, OTA y horarios ([issues](https://github.com/jrovz/esp32-smart-switch/issues))
 - [ ] Simular la entrada S1 en ngspice
 - [ ] Fabricar el prototipo y ejecutar el plan de pruebas (térmica, 5 A, rango de 108 a 132 V)
 - [ ] V2.1: medición de energía, conmutación en cruce por cero y Matter

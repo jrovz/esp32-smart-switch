@@ -53,6 +53,14 @@ menu "PLC_ESP32 V2"
         help
             Un toque más corto alterna la luz; uno más largo solo enciende la pantalla.
 
+    config APP_BTN_SETUP_MS
+        int "Pulsación para abrir la red de configuración (ms)"
+        range 3000 15000
+        default 5000
+        help
+            Mantener el botón de la tapa este tiempo abre la red WiFi PLC-xxxxxx con la
+            página de configuración. Debe ser mayor que el toque largo.
+
     config APP_OLED_ENABLE
         bool "Usar la OLED SSD1306 de la tapa"
         default y
@@ -62,5 +70,34 @@ menu "PLC_ESP32 V2"
         depends on APP_OLED_ENABLE
         range 5 600
         default 30
+
+    menu "Red"
+
+        config APP_SETUP_AP_TIMEOUT_MIN
+            int "Cierre automático de la red de configuración (min)"
+            range 1 60
+            default 10
+            help
+                La red PLC-xxxxxx es abierta: se cierra sola pasado este tiempo. Si el equipo
+                no tiene WiFi configurada, permanece abierta.
+
+        config APP_MQTT_BROKER_URI
+            string "Broker MQTT fijo (opcional)"
+            default ""
+            help
+                Por ejemplo mqtt://192.168.1.10:1883. Vacío: se busca la central por mDNS
+                (_mqtt._tcp con role=plc-central). La página de configuración puede cambiarlo.
+
+        config APP_HEALTH_PERIOD_S
+            int "Periodo del mensaje de salud (s)"
+            range 10 600
+            default 60
+
+        config APP_ADOPT_CONFIRM_S
+            int "Tiempo para confirmar el alta con el botón (s)"
+            range 10 300
+            default 60
+
+    endmenu
 
 endmenu

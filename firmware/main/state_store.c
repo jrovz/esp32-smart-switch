@@ -7,6 +7,8 @@
 static const char *TAG = "store";
 static const char *NS = "plc";
 static const char *KEY_RELAY = "relay";
+static const char *KEY_REBOOTS = "reboots";
+static uint32_t s_reboots;
 
 void state_store_init(void)
 {
@@ -48,4 +50,26 @@ void state_store_save_relay(bool on)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "no se pudo guardar el estado: %s", esp_err_to_name(err));
     }
+}
+
+uint32_t state_store_bump_reboots(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
+        return 0;
+    }
+    uint32_t n = 0;
+    nvs_get_u32(h, KEY_REBOOTS, &n); /* si no existe, empieza en 0 */
+    n++;
+    if (nvs_set_u32(h, KEY_REBOOTS, n) == ESP_OK) {
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    s_reboots = n;
+    return n;
+}
+
+uint32_t state_store_reboots(void)
+{
+    return s_reboots;
 }

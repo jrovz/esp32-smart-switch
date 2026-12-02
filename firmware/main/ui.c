@@ -11,9 +11,12 @@
 bool ui_init(void) { return false; }
 void ui_show_relay(bool on) { (void)on; }
 void ui_wake(void) {}
+void ui_set_status(const char *text) { (void)text; }
+void ui_set_hint(const char *text) { (void)text; }
 
 #else
 
+#include <string.h>
 #include <sys/lock.h>
 #include <sys/param.h>
 #include <unistd.h>
@@ -41,6 +44,8 @@ static bool s_ready;
 static esp_lcd_panel_handle_t s_panel;
 static _lock_t s_lock;
 static lv_obj_t *s_state_label;
+static lv_obj_t *s_top_label;
+static lv_obj_t *s_hint_label;
 static int64_t s_screen_off_at_us;
 static bool s_screen_on;
 static uint8_t s_oled_buf[BOARD_OLED_WIDTH * BOARD_OLED_HEIGHT / 8];
@@ -102,20 +107,26 @@ static void build_screen(lv_display_t *disp)
 {
     lv_obj_t *scr = lv_display_get_screen_active(disp);
 
-    lv_obj_t *title = lv_label_create(scr);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_12, 0);
-    lv_label_set_text(title, "Interruptor V2");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 0);
+    s_top_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(s_top_label, &lv_font_montserrat_12, 0);
+    lv_obj_set_width(s_top_label, BOARD_OLED_WIDTH);
+    lv_label_set_long_mode(s_top_label, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_text_align(s_top_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(s_top_label, "Interruptor V2");
+    lv_obj_align(s_top_label, LV_ALIGN_TOP_MID, 0, 0);
 
     s_state_label = lv_label_create(scr);
     lv_obj_set_style_text_font(s_state_label, &lv_font_montserrat_20, 0);
     lv_label_set_text(s_state_label, "APAGADA");
     lv_obj_align(s_state_label, LV_ALIGN_CENTER, 0, 2);
 
-    lv_obj_t *hint = lv_label_create(scr);
-    lv_obj_set_style_text_font(hint, &lv_font_montserrat_12, 0);
-    lv_label_set_text(hint, "toca para cambiar");
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, 0);
+    s_hint_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(s_hint_label, &lv_font_montserrat_12, 0);
+    lv_obj_set_width(s_hint_label, BOARD_OLED_WIDTH);
+    lv_label_set_long_mode(s_hint_label, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+    lv_obj_set_style_text_align(s_hint_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(s_hint_label, "toca para cambiar");
+    lv_obj_align(s_hint_label, LV_ALIGN_BOTTOM_MID, 0, 0);
 }
 
 bool ui_init(void)
@@ -215,6 +226,28 @@ void ui_wake(void)
     s_screen_off_at_us = esp_timer_get_time() + (int64_t)CONFIG_APP_SCREEN_TIMEOUT_S * 1000000;
     set_screen(true);
     _lock_release(&s_lock);
+}
+
+static void set_if_changed(lv_obj_t *label, const char *text)
+{
+    if (!s_ready || !label || !text) {
+        return;
+    }
+    _lock_acquire(&s_lock);
+    if (strcmp(lv_label_get_text(label), text) != 0) {
+        lv_label_set_text(label, text);
+    }
+    _lock_release(&s_lock);
+}
+
+void ui_set_status(const char *text)
+{
+    set_if_changed(s_top_label, text);
+}
+
+void ui_set_hint(const char *text)
+{
+    set_if_changed(s_hint_label, text);
 }
 
 #endif /* CONFIG_APP_OLED_ENABLE */
