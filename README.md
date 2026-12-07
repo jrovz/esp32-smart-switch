@@ -134,7 +134,7 @@ esp32-smart-switch/
 │   ├── fab/                     Gerbers + taladros (zip), BOM y posiciones
 │   └── tapa/                    gen_tapa.py y STL de la tapa
 ├── firmware/                    firmware propio ESP-IDF (main/, test/host/) y legacy_esphome/
-├── tools/                       simulaciones: QEMU (qemu/), simulador de la central y broker de desarrollo
+├── tools/                       simulaciones: QEMU (qemu/), ngspice de la entrada S1 (spice/) y simulador de la central
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
@@ -228,7 +228,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - [x] Firmware arrancado en QEMU (ESP32-C6 emulado, sin red): arranque, NVS, relé, sin OLED, watchdog ([tools/README.md](tools/README.md))
 - [ ] Probar el firmware en una placa de desarrollo ESP32-C6, con `tools/sim_central.py`
 - [ ] Configuración remota, página local, OTA y horarios ([issues](https://github.com/jrovz/esp32-smart-switch/issues))
-- [ ] Simular la entrada S1 en ngspice
+- [x] Simular la entrada S1 en ngspice: detección de 100 a 140 V con margen, potencia al 22 %, y la señal pasada por el antirrebote real ([resultados](tools/spice/resultados/resultados.md))
 - [ ] Fabricar el prototipo y ejecutar el plan de pruebas (térmica, 5 A, rango de 108 a 132 V)
 - [ ] V2.1: medición de energía, conmutación en cruce por cero y Matter
 
@@ -237,7 +237,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - 📄 [Informe técnico (PDF)](docs/informe/informe_v2.pdf): cálculos de cada bloque, elección de componentes, diseño de la PCB, BOM justificada y plan de verificación.
 - 📋 [Especificación técnica](docs/especificacion_tecnica.md)
 - 🔍 [Auditoría de la PCB rev. 4](docs/auditoria_pcb_rev4.md)
-- 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU y simulador de la central
+- 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU, ngspice (entrada S1) y simulador de la central
 - 🗺️ [Esquemático (PDF)](docs/informe/figuras/esquematico_v2.pdf)
 
 ## Licencia

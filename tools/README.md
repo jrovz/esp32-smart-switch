@@ -7,6 +7,7 @@ Formas de probar el interruptor **sin la placa**. Ninguna sustituye a la prueba 
 |---|---|---|---|
 | **Tests en el PC** | La lógica pura: antirrebote, clics (incluida la pulsación de 5 s), órdenes MQTT, alta, mensajes, espera de reconexión. Con ASan y UBSan | Todo lo que toca hardware o ESP-IDF | `firmware/test/host` |
 | **QEMU** | El **firmware real** arrancando en un ESP32-C6 emulado: bootloader, particiones, NVS, relé al arrancar, OLED ausente, tarea de control, entradas, watchdog | WiFi y MQTT (QEMU no emula la radio), OLED, pulsar S1 o el botón | [`qemu/`](qemu/) |
+| **ngspice** | La **entrada S1** analógica: red de 100 a 140 V, tolerancias del optoacoplador y de C5, potencia en las resistencias, cable largo; la señal resultante pasa por el antirrebote **real** del firmware | El resto del hardware | [`spice/`](spice/) |
 | **Simulador de la central** | El protocolo `plc/v1` contra un interruptor real (o simulado): alta, órdenes, `ack`, errores | El firmware de la central | `sim_central.py` |
 
 ---
@@ -96,7 +97,61 @@ Arranques: 1 (1 = sin reinicios)   Fallos: 0
 
 ---
 
-## 3. Simulador de la central (protocolo `plc/v1`)
+## 3. ngspice: la entrada S1
+
+Simula el circuito del interruptor de pared tal como está en el esquemático:
+- **Lado de red:** `S1` → R1–R3 (3 × 39 kΩ) → LED del LTV-814S → `N`.
+- **Lado de baja tensión:** colector → `SW_IN`, con R4 de 47 kΩ a 3,3 V y C5 de 1 µF a GND.
+
+Comprueba los criterios de la especificación (§10) y pasa cada forma de onda por la lógica real del firmware.
+
+```bash
+tools/spice/instalar_ngspice.sh        # una vez (sin sudo; o: sudo apt install ngspice)
+python3 tools/spice/s1_sim.py          # ~6 s; escribe tools/spice/resultados/
+```
+
+| Archivo | Qué es |
+|---|---|
+| [`spice/s1_entrada.cir`](spice/s1_entrada.cir) | Plantilla del circuito (ngspice). Los parámetros `{..}` los rellena el script |
+| [`spice/s1_sim.py`](spice/s1_sim.py) | Barre los casos, mide y escribe el informe y las figuras. Sale con código 1 si falla un criterio de la especificación |
+| [`spice/s1_firmware.c`](spice/s1_firmware.c) | Puente al firmware: muestrea `SW_IN` cada 5 ms con un modelo del GPIO y lo pasa por `debounce_update()` y `s1_should_toggle()` de `firmware/main/input_logic.c` |
+| [`spice/resultados/resultados.md`](spice/resultados/resultados.md) | Último informe, con tablas, figuras y veredicto |
+
+### Modelo y supuestos
+
+- **Optoacoplador:** no hay modelo SPICE oficial, así que es conductual. ⚠ Confirmar los valores con la hoja de datos de la referencia exacta: la "A" tiene CTR de 50–150 %.
+  - Dos LED IR en antiparalelo: VF ≈ 1,05 V a 1 mA y ≈ 1,2 V a 20 mA.
+  - Fototransistor como fuente de corriente CTR × |IF| que se satura cerca de 0 V.
+  - **CTR del LTV-814: 20 %–300 % a IF = ±1 mA.**
+- **CTR a baja corriente:** por debajo de 1 mA el CTR real cae. Se simulan dos extremos:
+  - CTR constante, la cota pesimista;
+  - CTR proporcional a IF, la cota optimista.
+  - Lo real queda entre ambos, según la curva CTR–IF de la hoja de datos.
+- **GPIO del ESP32-C6:**
+  - lee 0 por debajo de VIL = 0,25 × VDD (0,825 V) y 1 por encima de VIH = 0,75 × VDD (2,475 V);
+  - entre ambos se mantiene la última lectura, el caso benigno: el informe avisa aparte de la "zona indefinida".
+- **Firmware:** antirrebote de 50 ms y modo palanca, los valores por defecto de Kconfig.
+- **C5:** 1 µF nominal. Se prueba con 0,6 µF (tolerancia más caída por tensión continua, el peor caso de rizado) y con 1,2 µF (la subida más lenta).
+- **Cable:** se estima en 50–100 pF/m para dos hilos paralelos en el mismo tubo. ⚠ Es una estimación; depende del cable y de la canalización.
+
+### Resultado (2026-12-07, esquemático rev. 4)
+
+- ✅ **Detección:** de 100 a 132 V y en todo el rango de CTR, con S1 cerrado `SW_IN` no pasa de **0,25 V** (criterio: < 0,8 V; VIL = 0,825 V).
+- ✅ **Firmware:** alterna **exactamente una vez** al cerrar y otra al abrir en todos los casos; el rizado de 120 Hz no provoca alternancias de más.
+  - La luz responde de **55 a 75 ms** después de cerrar el interruptor y de **90 a 130 ms** después de abrirlo.
+  - La apertura es más lenta por la subida RC (47 kΩ × 1 µF) hasta VIH más los 50 ms del antirrebote.
+- ✅ **Potencia:** a 140 V, **55 mW** por resistencia (22 % de 0,25 W; criterio < 50 %), con 66 V de pico en cada una.
+  - Con una conexión errónea a 240 V: 163 mW (65 %). Aguanta.
+- ⚠ **Riesgo fuera de la especificación: interruptor lejos del módulo.**
+  - Con S1 abierto, la capacidad entre el hilo de S1 y L deja pasar una fuga por los LED, porque no tienen resistencia en paralelo.
+  - **En la instalación prevista no aplica:** el interruptor está en la misma caja y el hilo mide centímetros.
+  - **Con decenas de metros de cable** se podría leer "cerrado".
+  - La mitigación habitual, una resistencia **Rb en paralelo con los LED**, solo ayuda en parte: 4,7 kΩ protege hasta ~2 nF de cable en la cota pesimista. Ver la sección 4 del informe.
+  - Si se quiere soportar ese montaje, hay que estudiarlo con la curva CTR–IF real o midiendo.
+
+---
+
+## 4. Simulador de la central (protocolo `plc/v1`)
 
 Habla con el interruptor como lo haría la estación central, a través de un broker MQTT en tu PC.
 

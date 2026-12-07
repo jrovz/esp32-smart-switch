@@ -137,7 +137,11 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
   - Se ponen tres en serie para repartir tensión y picos: cada 1206 soporta unos 200 V.
   - Con 3 × 75 kΩ (el valor de la rev. 0, pensado para 230 V), a 120 V solo circularían 0,53 mA, poco margen frente al CTR mínimo del optoacoplador.
 - Lado de baja tensión: pull-up de 47 kΩ a 3V3 y 1 µF a GND, para filtrar el rizado de **120 Hz** (red de 60 Hz rectificada por los LED en antiparalelo). El firmware aplica además un filtro de rebote de 50 ms.
-- **⚠ Se simula con ngspice** a 100 V (peor caso por CTR mínimo, con margen bajo 108 V) y a 140 V (peor caso de disipación con margen sobre 132 V).
+- **✅ Simulado con ngspice (2026-12-07)**, de 100 a 140 V y con el CTR del LTV-814 entre 20 % y 300 % ([`tools/spice/`](../tools/spice/), [resultados](../tools/spice/resultados/resultados.md)):
+  - Con S1 cerrado, `SW_IN` ≤ 0,25 V en el peor caso (criterio: < 0,8 V).
+  - A 140 V, 55 mW por resistencia (22 % de 0,25 W).
+  - La señal, pasada por el antirrebote real del firmware, alterna una sola vez por maniobra.
+  - ⚠ **Si el interruptor quedara lejos del módulo** (decenas de metros de hilo junto a L), la fuga capacitiva por los LED podría leerse como "cerrado", porque no hay resistencia en paralelo con ellos. En la instalación prevista, en la misma caja, no aplica.
 
 ### 5.7 Interfaz de programación y depuración
 - **J2: USB-C vertical GCT USB4120-03-C** (USB 2.0, 16 contactos, SMT, 6,5 mm de alto; LCSC C3445864) para programar y depurar por el USB-Serial-JTAG nativo del ESP32-C6, sin botones (el USB-JTAG puede reiniciar en modo descarga). Símbolo, huella y 3D obtenidos de LCSC/EasyEDA y **huella corregida contra el plano de GCT** (filas de pads a ±0,865 mm, pegs NPTH Ø0,52 mm, courtyard que incluye el blindaje).
@@ -260,7 +264,7 @@ La configuración ESPHome original, como referencia histórica (`firmware/legacy
 | Etapa | Prueba | Criterio de aceptación |
 |---|---|---|
 | Diseño | ERC y DRC con `kicad-cli`, incluidas las reglas HV/LV | 0 violaciones |
-| Diseño | Simulación ngspice de la entrada S1 a 100 V y 140 V, 60 Hz | SW_IN < 0,8 V con el interruptor cerrado a 100 V; P<sub>R</sub> < 50 % de su potencia nominal a 140 V |
+| Diseño | ✅ Simulación ngspice de la entrada S1 a 100 V y 140 V, 60 Hz (`tools/spice/s1_sim.py`) | SW_IN < 0,8 V con el interruptor cerrado a 100 V; P<sub>R</sub> < 50 % de su potencia nominal a 140 V. **Resultado: 0,25 V y 22 %** |
 | Diseño | Revisión del render 3D y de las distancias | Antena libre y ranura presente |
 | Banco (sin red) | Alimentar con 5 V de laboratorio: arranque, programación por USB, relé y LED | Todo funciona; consumo dentro del presupuesto |
 | Banco (con red) | **Transformador de aislamiento + lámpara en serie**: encendido, conmutación y entrada S1. Si hay un variac, también a 108 V y 132 V | Sin calentamiento anormal; S1 detecta bien en todo el rango de 108 a 132 V |
