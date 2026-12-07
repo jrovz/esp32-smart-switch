@@ -99,8 +99,8 @@ Arranques: 1 (1 = sin reinicios)   Fallos: 0
 
 ## 3. ngspice: la entrada S1
 
-Simula el circuito del interruptor de pared tal como está en el esquemático:
-- **Lado de red:** `S1` → R1–R3 (3 × 39 kΩ) → LED del LTV-814S → `N`.
+Simula el circuito del interruptor de pared tal como está en el esquemático (rev. 5):
+- **Lado de red:** `S1` → R1–R3 (3 × 39 kΩ) → LED del LTV-814S, con R15 (4,7 kΩ) en paralelo → `N`.
 - **Lado de baja tensión:** colector → `SW_IN`, con R4 de 47 kΩ a 3,3 V y C5 de 1 µF a GND.
 
 Comprueba los criterios de la especificación (§10) y pasa cada forma de onda por la lógica real del firmware.
@@ -134,20 +134,19 @@ python3 tools/spice/s1_sim.py          # ~6 s; escribe tools/spice/resultados/
 - **C5:** 1 µF nominal. Se prueba con 0,6 µF (tolerancia más caída por tensión continua, el peor caso de rizado) y con 1,2 µF (la subida más lenta).
 - **Cable:** se estima en 50–100 pF/m para dos hilos paralelos en el mismo tubo. ⚠ Es una estimación; depende del cable y de la canalización.
 
-### Resultado (2026-12-07, esquemático rev. 4)
+### Resultado (2026-12-07, esquemático rev. 5, con R15 = 4,7 kΩ)
 
-- ✅ **Detección:** de 100 a 132 V y en todo el rango de CTR, con S1 cerrado `SW_IN` no pasa de **0,25 V** (criterio: < 0,8 V; VIL = 0,825 V).
+- ✅ **Detección:** de 100 a 132 V y en todo el rango de CTR, con S1 cerrado `SW_IN` no pasa de **0,37 V** (criterio: < 0,8 V; VIL = 0,825 V).
 - ✅ **Firmware:** alterna **exactamente una vez** al cerrar y otra al abrir en todos los casos; el rizado de 120 Hz no provoca alternancias de más.
-  - La luz responde de **55 a 75 ms** después de cerrar el interruptor y de **90 a 130 ms** después de abrirlo.
+  - La luz responde de **55 a 100 ms** después de cerrar el interruptor y de **90 a 130 ms** después de abrirlo.
   - La apertura es más lenta por la subida RC (47 kΩ × 1 µF) hasta VIH más los 50 ms del antirrebote.
 - ✅ **Potencia:** a 140 V, **55 mW** por resistencia (22 % de 0,25 W; criterio < 50 %), con 66 V de pico en cada una.
   - Con una conexión errónea a 240 V: 163 mW (65 %). Aguanta.
-- ⚠ **Riesgo fuera de la especificación: interruptor lejos del módulo.**
-  - Con S1 abierto, la capacidad entre el hilo de S1 y L deja pasar una fuga por los LED, porque no tienen resistencia en paralelo.
-  - **En la instalación prevista no aplica:** el interruptor está en la misma caja y el hilo mide centímetros.
-  - **Con decenas de metros de cable** se podría leer "cerrado".
-  - La mitigación habitual, una resistencia **Rb en paralelo con los LED**, solo ayuda en parte: 4,7 kΩ protege hasta ~2 nF de cable en la cota pesimista. Ver la sección 4 del informe.
-  - Si se quiere soportar ese montaje, hay que estudiarlo con la curva CTR–IF real o midiendo.
+- ✅ **Cable largo (regla de instalación, 20 m):**
+  - Con S1 abierto, la capacidad entre el hilo de S1 y L deja pasar una fuga hacia los LED, y **R15** la desvía.
+  - Hasta 20 m (2 nF) se lee "abierto" incluso con la cota más pesimista del CTR; el límite real está entre 30 y 60 m.
+  - Sin R15 (rev. 4) el límite bajaba a menos de 5 m.
+  - La sección 4 del informe justifica el valor de 4,7 kΩ: por debajo de ~3 kΩ la detección se rompe.
 
 ---
 

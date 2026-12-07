@@ -1,7 +1,7 @@
-* Entrada S1 de PLC_ESP32 V2 (rev. 4): interruptor de pared -> 3 x 39k -> LTV-814S -> SW_IN (GPIO3)
+* Entrada S1 de PLC_ESP32 V2 (rev. 5): interruptor de pared -> 3 x 39k -> LTV-814S (+ R15) -> SW_IN (GPIO3)
 *
 * Circuito tal como está en hardware/plc_esp32_v2.kicad_sch:
-*   S1 (J1.4) - R1 - R2 - R3 - U3.1 | U3.2 - N
+*   S1 (J1.4) - R1 - R2 - R3 - U3.1 | U3.2 - N, con R15 (4,7k) entre U3.1 y U3.2 (rev. 5)
 *   U3.4 (colector) = SW_IN: R4 47k a +3V3, C5 1uF a GND, GPIO3 del ESP32-C6. U3.3 (emisor) = GND.
 *
 * La lancha la plantilla con s1_sim.py, que sustituye los parámetros {..} de cada caso.
@@ -14,7 +14,7 @@
 .param ctrexp={CTREXP}    ; caída del CTR con corriente baja: CTR(IF) = ctr * min(1, IF/1mA)^ctrexp
 .param cwire={CWIRE}      ; capacidad del cable S1 respecto de L (interruptor abierto)
 .param ccap={CCAP}        ; C5 efectiva (1 uF nominal; menos con tolerancia y DC bias)
-.param rb={RB}            ; PROPUESTA: resistencia en paralelo con los LED (1e12 = no montada, como en la rev. 4)
+.param rb={RB}            ; R15 en paralelo con los LED (4,7k en la rev. 5; 1e12 = no montada, como en la rev. 4)
 .param ton={TON}          ; instante en que se CIERRA el interruptor
 .param toff={TOFF}        ; instante en que se ABRE
 
@@ -27,10 +27,12 @@ SWALL L S1 ctl 0 SWPARED
 * Capacidad del cableado: el hilo S1 corre junto a L hasta el interruptor
 CWIRE L S1 {cwire}
 
-R1 S1 S1_A 39k
+* Corriente por la cadena de resistencias (la que las calienta): 0 V en serie
+VIS S1 S1_M 0
+R1 S1_M S1_A 39k
 R2 S1_A S1_B 39k
 R3 S1_B OPTO_A 39k
-* Propuesta (no está en la rev. 4): desvía la corriente de fuga del cableado
+* R15 (rev. 5): desvía la corriente de fuga capacitiva del cableado de S1
 RB OPTO_A 0 {rb}
 * Medida de la corriente que pasa realmente por los LED (0 V en serie)
 VIF OPTO_A OPTO_X 0
@@ -54,8 +56,8 @@ RISO GND 0 1T
 
 .control
 run
-* Exporta SW_IN y la corriente del LED con paso uniforme: columnas t, v(sw_in), t, i(led)
-linearize v(sw_in) vif#branch
-wrdata {OUT}.csv v(sw_in) vif#branch
+* Exporta con paso uniforme: columnas t, v(sw_in), t, i(LED), t, i(R1-R3)
+linearize v(sw_in) vif#branch vis#branch
+wrdata {OUT}.csv v(sw_in) vif#branch vis#branch
 .endc
 .end

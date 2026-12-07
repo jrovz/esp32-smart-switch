@@ -2,10 +2,11 @@
 """
 Simulación de la entrada S1 (interruptor de pared) con ngspice y la lógica real del firmware.
 
-Barre tensión de red, CTR del optoacoplador, tolerancia de C5 y capacidad del cableado, y
-comprueba los criterios de docs/especificacion_tecnica.md §10:
+Barre tensión de red, CTR del optoacoplador, tolerancia de C5, capacidad del cableado y el
+valor de R15, y comprueba los criterios de docs/especificacion_tecnica.md §10:
   - S1 cerrado a 100 V con CTR mínimo: SW_IN < 0,8 V
   - A 140 V: potencia en cada resistencia < 50 % de su nominal
+  - Regla de instalación: con S1 abierto y hasta 20 m de hilo, nunca se lee "cerrado"
 
 Cada forma de onda se pasa además por firmware/main/input_logic.c (muestreo cada 5 ms y
 antirrebote de 50 ms) para ver cuántas veces alternaría la luz el firmware real.
@@ -37,6 +38,10 @@ CRIT_SWIN = 0.8    # criterio de la especificación (§10)
 R_SERIE = 39e3
 P_NOMINAL = 0.25   # W, resistencia 1206 estándar (⚠ confirmar con la referencia de la BOM)
 DEBOUNCE_MS = 50
+RB_REV5 = 4.7e3      # R15, en paralelo con los LED del optoacoplador (rev. 5)
+CABLE_REGLA_M = 20   # regla de instalación: hilo S1 de 20 m como máximo
+C_POR_METRO = 100e-12  # extremo alto de la estimación de 50–100 pF/m
+C_REGLA = CABLE_REGLA_M * C_POR_METRO
 TON, TOFF, TSTOP = 0.2, 0.7, 1.0
 
 CTR_MODELOS = {
@@ -68,7 +73,8 @@ def compilar_puente(tmp: Path) -> Path:
 class Onda:
     t: list[float]
     v: list[float]
-    i: list[float]
+    i: list[float]       # corriente por los LED del optoacoplador
+    iserie: list[float]  # corriente por R1-R3 (incluye la que se va por R15)
 
     def ventana(self, a: float, b: float) -> tuple[list[float], list[float]]:
         idx = [k for k, x in enumerate(self.t) if a <= x < b]
@@ -82,7 +88,7 @@ class Onda:
 
 
 def simular(ng: str, tmp: Path, nombre: str, *, vrms, ctr, ctrexp, cwire=1e-12, ccap=1e-6,
-            fase=0, ton=TON, toff=TOFF, tstop=TSTOP, rb=1e12) -> Onda:
+            fase=0, ton=TON, toff=TOFF, tstop=TSTOP, rb=RB_REV5) -> Onda:
     sub = {"VRMS": vrms, "FASE": fase, "CTR": ctr, "CTREXP": ctrexp, "CWIRE": cwire, "CCAP": ccap,
            "TON": ton, "TOFF": toff, "TSTOP": tstop, "RB": rb, "OUT": str(tmp / nombre)}
     texto = PLANTILLA.read_text(encoding="utf-8")
@@ -94,14 +100,15 @@ def simular(ng: str, tmp: Path, nombre: str, *, vrms, ctr, ctrexp, cwire=1e-12, 
     csv = tmp / f"{nombre}.csv"
     if r.returncode != 0 or not csv.exists():
         sys.exit(f"ngspice falló en {nombre}:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
-    t, v, i = [], [], []
+    t, v, i, iserie = [], [], [], []
     for linea in csv.read_text().splitlines():
         c = linea.split()
-        if len(c) >= 4:
+        if len(c) >= 6:
             t.append(float(c[0]))
             v.append(float(c[1]))
             i.append(float(c[3]))
-    return Onda(t, v, i)
+            iserie.append(float(c[5]))
+    return Onda(t, v, i, iserie)
 
 
 def firmware(puente: Path, onda: Onda, modo: str = "toggle") -> list[tuple[int, str, bool]]:
@@ -169,7 +176,6 @@ def main() -> int:
     puente = compilar_puente(tmp)
     md: list[str] = []
     fallos: list[str] = []
-    riesgos: list[str] = []
 
     def out(s: str = "") -> None:
         md.append(s)
@@ -178,6 +184,7 @@ def main() -> int:
     out("# Simulación de la entrada S1 (resultados)")
     out()
     out("Generado por `tools/spice/s1_sim.py` con ngspice. Modelo y supuestos en [`tools/README.md`](../../README.md#3-ngspice-la-entrada-s1).")
+    out(f"Circuito: **rev. 5**, con R15 = {RB_REV5 / 1e3:g} kΩ en paralelo con los LED del optoacoplador (salvo donde se indica).")
     out(f"Umbrales del GPIO del ESP32-C6 a 3,3 V: VIL = {VIL:.3f} V, VIH = {VIH:.3f} V. Antirrebote del firmware: {DEBOUNCE_MS} ms, muestreo cada 5 ms.")
     out(f"Interruptor cerrado de {TON * 1e3:.0f} ms a {TOFF * 1e3:.0f} ms.")
     out()
@@ -222,7 +229,7 @@ def main() -> int:
     out("|---|---|---|---|---|")
     for vrms in (100, 120, 132, 140, 240):
         o = simular(ng, tmp, f"pot_{vrms}", vrms=vrms, ctr=0.2, ctrexp=0.0, ton=0.0, toff=10, tstop=0.3)
-        _, ic = o.ventana(0.1, 0.3)
+        ic = [x for x, t in zip(o.iserie, o.t) if 0.1 <= t < 0.3]
         irms = rms(ic)
         p = irms ** 2 * R_SERIE
         vpk = max(abs(x) for x in ic) * R_SERIE
@@ -236,16 +243,16 @@ def main() -> int:
     # 3. Cable largo con el interruptor ABIERTO
     out("## 3. Interruptor abierto con cable largo (acoplamiento capacitivo)")
     out()
-    out("Con S1 abierto, el hilo que va del interruptor al módulo puede correr junto a L. Su capacidad deja pasar una corriente de fuga por los LED del optoacoplador (no hay resistencia en paralelo con ellos). Peor caso: 132 V.")
+    out("Con S1 abierto, el hilo que va del interruptor al módulo puede correr junto a L. Su capacidad deja pasar una corriente de fuga hacia los LED del optoacoplador; R15 la desvía mientras la tensión de los LED no llega a su umbral (~0,9 V). Peor caso: 132 V.")
     out()
-    out("**En la instalación prevista** (módulo dentro de la misma caja que el interruptor de pared) ese hilo mide centímetros: muy por debajo de 0,5 nF, sin riesgo. Esta sección importa si el interruptor queda **lejos** del módulo (otra caja, conmutados, tiradas largas).")
+    out(f"**Regla de instalación** (README, sección *Instalación eléctrica*): hilo S1 de **{CABLE_REGLA_M} m como máximo**, es decir, hasta {C_REGLA * 1e9:g} nF con {C_POR_METRO * 1e12:.0f} pF/m. Se exige que hasta ahí **nunca** se lea \"cerrado\", ni siquiera con la cota más pesimista del CTR. En la instalación recomendada (módulo en la misma caja que el interruptor) el hilo mide centímetros.")
     out()
     out("El modelo \"CTR máx. 300 %\" constante es una cota muy pesimista: supone 300 % incluso con decenas de µA en el LED. El real queda entre las filas \"máx. 300 %, cae bajo 1 mA\" y \"mín. 20 %, cae bajo 1 mA\", según la curva CTR–IF del LTV-814.")
     out()
     out("| Capacidad L–S1 | Cable aprox. (50–100 pF/m ⚠) | CTR | SW_IN mín. | SW_IN medio | Lectura del GPIO | Alternancias del firmware |")
     out("|---|---|---|---|---|---|---|")
     peor = None
-    for cw in (0.5e-9, 1e-9, 2e-9, 5e-9, 10e-9, 20e-9):
+    for cw in (1e-9, 2e-9, 3e-9, 5e-9, 10e-9, 20e-9):
         for cname in ("máx. 300 %", "máx. 300 %, cae bajo 1 mA", "mín. 20 %, cae bajo 1 mA"):
             ctr, exp = CTR_MODELOS[cname]
             o = simular(ng, tmp, f"cw_{cw}_{ctr}_{exp}", vrms=132, ctr=ctr, ctrexp=exp, cwire=cw,
@@ -264,33 +271,41 @@ def main() -> int:
             out(f"| {cw * 1e9:g} nF | {metros} | {cname} | {vmin:.2f} V | {vmed:.2f} V | {lectura} | {n_alt} |")
             if cname == "máx. 300 %" and vmin <= VIH and peor is None:
                 peor = (cw, o)
-            if cw <= 2e-9 and vmin <= VIH:
-                riesgos.append(f"S1 abierto con {cw * 1e9:g} nF de cable y CTR {cname}: SW_IN mínimo {vmin:.2f} V")
+            if cw <= C_REGLA and (vmin <= VIH or n_alt):
+                fallos.append(f"Regla de instalación: S1 abierto con {cw * 1e9:g} nF de cable y CTR {cname}: SW_IN mínimo {vmin:.2f} V")
     out()
 
-    # 4. Propuesta: resistencia en paralelo con los LED
-    out("## 4. Propuesta: resistencia Rb en paralelo con los LED del optoacoplador")
+    # 4. Elección de R15
+    out("## 4. Elección de R15 (Rb, en paralelo con los LED)")
     out()
-    out("No está en la rev. 4. Rb desvía la corriente de fuga del cableado mientras la tensión de los LED no llega a su umbral (~0,9 V). Se comprueba que no estropea la detección (100 V, CTR mínimo que cae bajo 1 mA, C5 de 0,6 µF: el peor caso de rizado) y cuánto cable aguanta con el CTR máximo constante (la cota más pesimista).")
+    out("Más pequeña desvía más fuga (más cable tolerado), pero también roba corriente a la detección normal. Detección: 100 V, CTR mínimo que cae bajo 1 mA y C5 de 0,6 µF (el peor caso de rizado). Cable: 132 V y CTR máximo constante (la cota más pesimista).")
     out()
-    out("| Rb | Detección a 100 V: SW_IN máx. | Alternancias | Cable (132 V) con CTR máx. constante: SW_IN mín. | | |")
-    out("|---|---|---|---|---|---|")
-    out("| | | | **2 nF** | **5 nF** | **10 nF** |")
-    for rb in (1e12, 22e3, 10e3, 4.7e3):
+    out("| R15 | Detección a 100 V: SW_IN máx. | Margen a VIL | Alternancias | Cable máximo tolerado |")
+    out("|---|---|---|---|---|")
+    for rb in (1e12, 5.6e3, 4.7e3, 3.9e3, 3.3e3, 2.7e3):
         det = simular(ng, tmp, f"rb_det_{rb}", vrms=100, ctr=0.2, ctrexp=1.0, ccap=0.6e-6, rb=rb)
         vc, _ = det.ventana(TON + 0.3, TOFF)
         n_alt = sum(1 for e in firmware(puente, det) if e[2])
-        celdas = []
-        for cw in (2e-9, 5e-9, 10e-9):
+        maxc = 0.0
+        for cw in (0.5e-9, 1e-9, 2e-9, 3e-9, 4e-9, 5e-9, 7e-9, 10e-9):
             o = simular(ng, tmp, f"rb_cw_{rb}_{cw}", vrms=132, ctr=3.0, ctrexp=0.0, cwire=cw, rb=rb,
-                        ton=10, toff=11, tstop=0.6)
-            vv, _ = o.ventana(0.3, 0.6)
-            vmin = min(vv)
-            celdas.append(f"{vmin:.2f} V {'✅' if vmin > VIH else '❌'}")
-        nombre_rb = "sin Rb (rev. 4)" if rb >= 1e12 else f"{rb / 1e3:g} kΩ"
-        out(f"| {nombre_rb} | {max(vc):.3f} V {'✅' if max(vc) < VIL else '❌'} | {n_alt} | " + " | ".join(celdas) + " |")
+                        ton=10, toff=11, tstop=0.5)
+            vv, _ = o.ventana(0.3, 0.5)
+            if min(vv) > VIH:
+                maxc = cw
+            else:
+                break
+        cable = f"{maxc * 1e9:g} nF (~{maxc / 100e-12:.0f}–{maxc / 50e-12:.0f} m)" if maxc else "< 0,5 nF (< 5 m)"
+        if rb >= 1e12:
+            nombre = "sin R15 (rev. 4)"
+        elif rb == RB_REV5:
+            nombre = f"**{rb / 1e3:g} kΩ (rev. 5)**"
+        else:
+            nombre = f"{rb / 1e3:g} kΩ"
+        ok = max(vc) < VIL and n_alt == 2
+        out(f"| {nombre} | {max(vc):.3f} V {'✅' if ok else '❌'} | {VIL - max(vc):+.3f} V | {n_alt} | {cable} |")
     out()
-    out("Rb disipa menos de 0,3 mW (solo ve la tensión de los LED, ~1 V), así que vale una 0603. Va en el lado de red, entre los pines 1 y 2 de U3, que ya están a la misma distancia de aislamiento.")
+    out("Se elige **4,7 kΩ**: la tirada tolerada pasa de menos de 5 m a 30–60 m conservando 0,46 V de margen en la detección. Por debajo de ~3 kΩ la detección se rompe (2,7 kΩ ya no cumple), así que no conviene acercarse. R15 disipa menos de 0,3 mW (solo ve la tensión de los LED, ~1 V), así que vale una 0603. Va en el lado de red, entre los pines 1 y 2 de U3.")
     out()
 
     # Figuras
@@ -318,16 +333,13 @@ def main() -> int:
     else:
         out("✅ **Criterios de la especificación (§10): se cumplen.** S1 se detecta en todo el rango, con margen, y el firmware alterna exactamente una vez por maniobra; la potencia en las resistencias queda muy por debajo del límite.")
     out()
-    if riesgos:
-        out("⚠ **Riesgo fuera de la especificación: interruptor lejos del módulo.** Si el hilo de S1 corre decenas de metros junto a L, con el interruptor abierto puede leerse \"cerrado\". Cuánto cable se tolera depende de cómo cae el CTR del LTV-814 con corrientes de decenas de µA (curva CTR–IF de la hoja de datos, o medirlo). En la instalación prevista, con el interruptor en la misma caja, no aplica. Casos con 2 nF o menos que entran en riesgo:")
-        out()
-        for r_ in riesgos:
-            out(f"- {r_}")
+    if not any(f.startswith("Regla de instalación") for f in fallos):
+        out(f"✅ **Regla de instalación: se cumple.** Con R15 = {RB_REV5 / 1e3:g} kΩ y hasta {CABLE_REGLA_M} m de hilo S1, con el interruptor abierto siempre se lee \"abierto\", incluso con la cota más pesimista del CTR.")
     out()
     (SALIDA / "resultados.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     shutil.rmtree(tmp, ignore_errors=True)
     print("\n".join(md))
-    return 1 if fallos else 0  # los riesgos se informan, pero no son criterios de la especificación
+    return 1 if fallos else 0
 
 
 if __name__ == "__main__":

@@ -348,8 +348,8 @@ class Sheet:
         doc = ["kicad_sch", ["version", "20260101"], ["generator", Q("eeschema")], ["generator_version", Q("10.0")],
                ["uuid", Q(self.root_uuid)], ["paper", Q("A2")],
                ["title_block", ["title", Q("PLC_ESP32 V2 - Módulo domótico 120 VAC")], ["date", Q("2026-11-30")],
-                ["rev", Q("0.4")], ["company", Q("github.com/jrovz")],
-                ["comment", 1, Q("Basado en docs/especificacion_tecnica.md (rev. 4) - D7 a D13 aplicadas")],
+                ["rev", Q("0.5")], ["company", Q("github.com/jrovz")],
+                ["comment", 1, Q("Basado en docs/especificacion_tecnica.md (rev. 5) - D7 a D13 aplicadas; R15 en la entrada S1")],
                 ["comment", 2, Q("Borrador generado por scripts/gen_schematic.py - valores marcados con (!) por verificar")]],
                ["lib_symbols", *self.lib_symbols.values()], *self.items,
                ["sheet_instances", ["path", Q("/"), ["page", Q("1")]]], ["embedded_fonts", "no"]]
@@ -423,6 +423,8 @@ def build() -> Sheet:
     s.part("Isolator:LTV-814", "U3", "LTV-814S", 115, 250, {"1": "OPTO_A", "2": "N", "3": "GND", "4": "SW_IN"},
            footprint="Package_DIP:SMDIP-4_W9.53mm_Clearance8mm",
            extra={"Nota": "Versión SMD de terminales anchos (creepage 8 mm), montada en la cara inferior sobre la barrera"})
+    # rev. 5: desvía la fuga capacitiva del cable de S1 (ver tools/spice). En el .kicad_sch se añadió a mano.
+    s.part("Device:R", "R15", "4k7", 91.44, 250, {"1": "OPTO_A", "2": "N"}, footprint=FP_R0603)
     s.part("Device:R", "R4", "47k", 155, 250, {"1": "+3V3", "2": "SW_IN"}, footprint=FP_R0603)
     s.part("Device:C", "C5", "1u", 180, 250, {"1": "SW_IN", "2": "GND"}, footprint=FP_C0603)
     s.text("Lado LED (pines 1-2) en HV, fototransistor (3-4) en baja tensión", 95, 275, size=1.27)
