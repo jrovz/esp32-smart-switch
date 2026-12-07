@@ -1,0 +1,5 @@
+# Capa de configuración para simular en QEMU (se suma a firmware/sdkconfig.defaults).
+# La placa real usa el USB-Serial-JTAG del C6 como consola, que QEMU no emula:
+# en la simulación los mensajes salen por la UART0.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=n

@@ -134,7 +134,7 @@ esp32-smart-switch/
 │   ├── fab/                     Gerbers + taladros (zip), BOM y posiciones
 │   └── tapa/                    gen_tapa.py y STL de la tapa
 ├── firmware/                    firmware propio ESP-IDF (main/, test/host/) y legacy_esphome/
-├── tools/                       sim_central.py (simulador de la central) y broker de desarrollo
+├── tools/                       simulaciones: QEMU (qemu/), simulador de la central y broker de desarrollo
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
@@ -185,6 +185,14 @@ python3 tools/sim_central.py adopt <id> --name Sala --room sala        # el id s
 python3 tools/sim_central.py cmd <id> toggle
 ```
 
+**Simular sin placa:** el firmware real arranca en un ESP32-C6 emulado con QEMU (sin WiFi, que QEMU no emula).
+Detalles, límites y resultados de referencia en [`tools/README.md`](tools/README.md):
+
+```bash
+tools/qemu/instalar_qemu.sh                       # una vez
+tools/qemu/simular.sh --sin-red --segundos 30
+```
+
 **Regenerar el diseño** (KiCad 10.0.8 AppImage, Freerouting 2.5.0 y Java 25):
 
 ```bash
@@ -217,6 +225,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - [x] Tapa imprimible y animación del montaje
 - [x] Firmware propio ESP-IDF: relé, S1, botón de la tapa, OLED y NVS (compila; tests de lógica en el PC)
 - [x] Red: WiFi con red de configuración, conexión MQTT con la central, órdenes y alta con confirmación física (compila; tests en el PC; **sin probar en placa**)
+- [x] Firmware arrancado en QEMU (ESP32-C6 emulado, sin red): arranque, NVS, relé, sin OLED, watchdog ([tools/README.md](tools/README.md))
 - [ ] Probar el firmware en una placa de desarrollo ESP32-C6, con `tools/sim_central.py`
 - [ ] Configuración remota, página local, OTA y horarios ([issues](https://github.com/jrovz/esp32-smart-switch/issues))
 - [ ] Simular la entrada S1 en ngspice
@@ -228,6 +237,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - 📄 [Informe técnico (PDF)](docs/informe/informe_v2.pdf): cálculos de cada bloque, elección de componentes, diseño de la PCB, BOM justificada y plan de verificación.
 - 📋 [Especificación técnica](docs/especificacion_tecnica.md)
 - 🔍 [Auditoría de la PCB rev. 4](docs/auditoria_pcb_rev4.md)
+- 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU y simulador de la central
 - 🗺️ [Esquemático (PDF)](docs/informe/figuras/esquematico_v2.pdf)
 
 ## Licencia

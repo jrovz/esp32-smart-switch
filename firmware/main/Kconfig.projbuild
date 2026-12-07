@@ -73,6 +73,14 @@ menu "PLC_ESP32 V2"
 
     menu "Red"
 
+        config APP_SIM_SIN_RED
+            bool "Simulación: compilar SIN red (WiFi y MQTT)"
+            default n
+            help
+                Solo para simular el firmware en QEMU, que no emula la radio (ver
+                tools/README.md). Nunca en un equipo real. Va en negativo a propósito:
+                si el símbolo falta en un sdkconfig desfasado, la red queda activada.
+
         config APP_SETUP_AP_TIMEOUT_MIN
             int "Cierre automático de la red de configuración (min)"
             range 1 60
