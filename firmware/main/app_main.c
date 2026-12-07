@@ -204,8 +204,12 @@ void app_main(void)
     /* La red arranca después del relé y la pantalla: si falla, el interruptor sigue funcionando. */
     mqtt_link_init();
     mqtt_link_publish_state(on, PROTO_SRC_BOOT);
+#if CONFIG_APP_SIM_SIN_RED
+    ESP_LOGW(TAG, "red desactivada (CONFIG_APP_SIM_SIN_RED): solo para simulación");
+#else
     wifi_mgr_start();
     mqtt_link_start();
+#endif
 
     xTaskCreate(control_task, "control", 4096, NULL, 5, NULL);
     inputs_start();

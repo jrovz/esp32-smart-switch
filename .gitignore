@@ -43,3 +43,9 @@ firmware/test/host/cJSON.o
 
 # Configuración local de Claude Code / MCP (rutas absolutas de cada equipo)
 .mcp.json
+
+# Simulación en QEMU (tools/qemu): binarios descargados y compilaciones
+tools/qemu/.cache/
+firmware/build_qemu/
+firmware/build_qemu_sin_red/
+firmware/build_qemu*.compilacion.log

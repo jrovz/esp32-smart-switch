@@ -42,6 +42,9 @@ static char s_setup_ssid[16];
 
 static void post_cmd(wifi_cmd_t cmd)
 {
+    if (!s_cmds) {
+        return; /* red sin arrancar (CONFIG_APP_SIM_SIN_RED) */
+    }
     if (xQueueSend(s_cmds, &cmd, 0) != pdTRUE) {
         ESP_LOGW(TAG, "cola de órdenes llena (%d)", cmd);
     }

@@ -1,0 +1,3 @@
+# QEMU no emula la radio WiFi: sin esta capa, el firmware se detiene al iniciar la WiFi
+# (assert en esp_phy_enable). Con ella se prueba todo lo demás.
+CONFIG_APP_SIM_SIN_RED=y
