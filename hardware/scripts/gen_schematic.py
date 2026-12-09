@@ -422,7 +422,8 @@ def build() -> Sheet:
     s.part("Device:R", "R3", "39k 1206", 75, 250, {"1": "S1_B", "2": "OPTO_A"}, footprint=FP_R1206)
     s.part("Isolator:LTV-814", "U3", "LTV-814S", 115, 250, {"1": "OPTO_A", "2": "N", "3": "GND", "4": "SW_IN"},
            footprint="Package_DIP:SMDIP-4_W9.53mm_Clearance8mm",
-           extra={"Nota": "Versión SMD de terminales anchos (creepage 8 mm), montada en la cara inferior sobre la barrera"})
+           extra={"Nota": "Opción S = SMD gull-wing estándar de 0,3\" (10,16 mm de punta a punta); no existe versión SMD ancha. La huella Clearance8mm deja 8 mm entre pads de los dos lados. Cara inferior, sobre la ranura de la barrera",
+                  "MPN": "Lite-On LTV-814S-TA1-A-G (rango A: CTR 50-150 % a ±1 mA)"})
     # rev. 5: desvía la fuga capacitiva del cable de S1 (ver tools/spice). En el .kicad_sch se añadió a mano.
     s.part("Device:R", "R15", "4k7", 91.44, 250, {"1": "OPTO_A", "2": "N"}, footprint=FP_R0603)
     s.part("Device:R", "R4", "47k", 155, 250, {"1": "+3V3", "2": "SW_IN"}, footprint=FP_R0603)

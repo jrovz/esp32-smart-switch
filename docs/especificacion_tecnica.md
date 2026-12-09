@@ -128,7 +128,7 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
 
 ### 5.6 Entrada del interruptor de pared (S1)
 - El interruptor de pared conecta `L` a `S1`. Las resistencias van de S1 al optoacoplador y de ahí a `N`.
-- **U3: LTV-814S**, versión SMD de terminales anchos (huella `SMDIP-4_W9.53mm_Clearance8mm`, 8 mm de fuga entre lados), montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo, ⚠ verificar código de pedido).
+- **U3: LTV-814S**, versión SMD estándar de 0,3" (opción S: 10,16 mm de punta a punta; Lite-On no fabrica una versión SMD ancha). La huella `SMDIP-4_W9.53mm_Clearance8mm` deja 8 mm entre los pads de los dos lados. Va montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo). **Código de pedido: Lite-On `LTV-814S-TA1-A-G`** (rango A: CTR 50–150 % a ±1 mA, frente al 20–300 % sin rango; hoja de datos rev. K).
 - **R1–R3: 3 × 39 kΩ en serie (117 kΩ en total), 1206**, calculadas para 120 V:
   - A 120 V: I ≈ 1,03 mA<sub>rms</sub>, unos 41 mW por resistencia (16 % de 0,25 W).
   - A 108 V (−10 %): I ≈ 0,92 mA<sub>rms</sub>, que es el peor caso para la detección.
@@ -210,7 +210,7 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 |---|---|---|---|
 | U1 | 1 | ESP32-C6-MINI-1 (4 MB) | Módulo SMD |
 | U2 | 1 | AP7361C-33E | SOT-223 |
-| U3 | 1 | LTV-814S (terminales anchos) | SMDIP-4 W9,53 mm |
+| U3 | 1 | LTV-814S-TA1-A-G (SMD estándar, rango A) | SMDIP-4 W9,53 mm (8 mm entre pads) |
 | PS1 | 1 | HLK-PM01 | THT |
 | K1 | 1 | Omron G5NB-1A-E 5VDC | THT |
 | Q1 | 1 | AO3400A | SOT-23 |
@@ -225,17 +225,19 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 | J3 | 1 | JST-SH 6 vías vertical BM06B-SRSS-TB (1=3V3 2=GND 3=SDA 4=SCL 5=BTN 6=LED) | SMD, paso 1 mm |
 | U5 | 1 | ESDA6V1-5SC6 (TVS de 5 líneas para J3) | SOT-23-6 |
 | R13, R14 | 2 | 4,7 kΩ (pull-up I²C) | 0603 |
+| R15 | 1 | 4,7 kΩ, en paralelo con los LED de U3 (rev. 5, desvía la fuga capacitiva de S1) | 0603 |
 | C9 | 1 | 100 nF (3V3 de J3) | 0603 |
 | H1–H4 | 4 | Agujero de montaje M3 (no se monta) | NPTH Ø3,2 mm |
 | R1–R3 | 3 | 39 kΩ 1 % | 1206 |
 | R4 | 1 | 47 kΩ | 0603 |
 | R5 | 1 | 100 kΩ | 0603 |
 | R6 | 1 | 100 Ω | 0603 |
-| R7 | 1 | 10 kΩ | 0603 |
+| R7, R9, R10 | 3 | 10 kΩ (reset RC y pull-ups de arranque de GPIO8/GPIO9) | 0603 |
 | R8 | 1 | 1 kΩ | 0603 |
-| C1–C8 | 8 | 10 µF, 22 µF (C3/C8 en 1206), 1 µF, 100 nF | 0603 / 0805 / 1206 |
+| C1–C8 | 8 | 10 µF, 22 µF (C3/C8 en 1206 junto al módulo; C6 en 0805 en el riel de 5 V), 1 µF, 100 nF | 0603 / 0805 / 1206 |
 | LED1 | 1 | LED de estado | 0603 |
 | SW1 | 1 | Pulsador BOOT | SMD |
+| TP1–TP3, TP6–TP9 | 7 | Pad de prueba: rieles, UART, EN y BOOT (no se compra) | Ø1,5 mm |
 
 **Tapa (fuera de la PCB):** frente y retenedor impresos en PETG/ASA (`hardware/tapa/*.stl`), OLED 0,96" SSD1306 I²C de 4 pines (27,3 × 27,8 mm), módulo TTP223, LED de 3 mm + 1 kΩ, cable JST-SH de 6 hilos (~10 cm) con funda de 300 V, 2 tornillos 6-32 de cabeza plana.
 

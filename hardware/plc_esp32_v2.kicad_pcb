@@ -10266,7 +10266,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Nota" "Versión SMD de terminales anchos (creepage 8 mm), montada en la cara inferior sobre la barrera"
+		(property "Nota" "Opción S = SMD gull-wing estándar de 0,3\" (10,16 mm de punta a punta); no existe versión SMD ancha. La huella Clearance8mm deja 8 mm entre pads de los dos lados. Cara inferior, sobre la ranura de la barrera"
 			(at 0 0 270)
 			(layer "B.SilkS")
 			(hide yes)

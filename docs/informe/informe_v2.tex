@@ -577,10 +577,11 @@ apertura del relé, lo cual es aceptable para iluminación.
 \subsection{Entrada del interruptor de pared (S1)}\label{sec:s1}
 
 El interruptor existente une la fase L con el borne S1. La corriente circula por la cadena
-R1--R3, el LED del \pieza{LTV-814S} y vuelve por el neutro. Se usa la versión SMD de terminales anchos
-(huella \texttt{SMDIP-4\_W9.53mm\_Clearance8mm}, \SI{8}{\milli\meter} de distancia de fuga entre lados),
+R1--R3, el LED del \pieza{LTV-814S} y vuelve por el neutro. Se usa la versión SMD estándar de 0,3\,'' (opción S; Lite-On no fabrica una versión SMD ancha),
+con la huella \texttt{SMDIP-4\_W9.53mm\_Clearance8mm}, que deja \SI{8}{\milli\meter} entre los pads de los dos lados,
 montada en la cara inferior sobre la ranura de la barrera. El LTV-814S tiene dos LED en antiparalelo y
-conduce en ambos semiciclos, con un aislamiento de \SI{5000}{\volt} eficaces\verif.
+conduce en ambos semiciclos, con un aislamiento de \SI{5000}{\volt} eficaces durante un minuto (hoja de datos rev.~K). Se pide el rango~A
+(\pieza{LTV-814S-TA1-A-G}): CTR de \SIrange{50}{150}{\percent} a $\pm$\SI{1}{\milli\ampere}, frente al \SIrange{20}{300}{\percent} sin rango.
 
 \subsubsection{Cadena de resistencias}
 Se usan tres resistencias de \SI{39}{\kilo\ohm} en 1206, en serie ($R_T=\SI{117}{\kilo\ohm}$). La caída
@@ -1266,7 +1267,7 @@ Ref. & Cant. & Componente & Encapsulado / huella & Justificación \\
 \endfoot
 U1 & 1 & ESP32-C6-MINI-1-N4 & Módulo SMD & WiFi 6 + 802.15.4, USB nativo, huella oficial. \\
 U2 & 1 & AP7361C-33E-13 & SOT-223 & \SI{1}{\ampere}; pestaña a GND para disipar (D7). Sufijo E (1=IN, 2=GND, 3=OUT); la variante ER tiene el pinout invertido. \\
-U3 & 1 & LTV-814S (terminales anchos) & SMDIP-4 W\SI{9.53}{\milli\meter}, cara inferior & Entrada AC bidireccional; \SI{8}{\milli\meter} de fuga entre lados; código de pedido exacto\verif. \\
+U3 & 1 & LTV-814S-TA1-A-G & SMDIP-4 W\SI{9.53}{\milli\meter}, cara inferior & Entrada AC bidireccional; SMD estándar, rango~A (CTR \SIrange{50}{150}{\percent}); \SI{8}{\milli\meter} entre pads. \\
 PS1 & 1 & HLK-PM01 & THT & \SI{5}{\volt} / \SI{600}{\milli\ampere} aislada; margen del \SI{35}{\percent}. \\
 K1 & 1 & Omron G5NB-1A-E DC5 & THT & \SI{5}{\ampere}, perfil bajo, bobina de \SI{200}{\milli\watt}. \\
 Q1 & 1 & AO3400A & SOT-23 & Nivel lógico; $V_{DS}=\SI{1.9}{\milli\volt}$ con la bobina. \\

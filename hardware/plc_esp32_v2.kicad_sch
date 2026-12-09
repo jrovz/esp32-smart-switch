@@ -10045,12 +10045,22 @@
 				)
 			)
 		)
-		(property "Nota" "Versión SMD de terminales anchos (creepage 8 mm), montada en la cara inferior sobre la barrera"
+		(property "Nota" "Opción S = SMD gull-wing estándar de 0,3\" (10,16 mm de punta a punta); no existe versión SMD ancha. La huella Clearance8mm deja 8 mm entre pads de los dos lados. Cara inferior, sobre la ranura de la barrera"
 			(at 114.3 248.92 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "Lite-On LTV-814S-TA1-A-G (rango A: CTR 50-150 % a ±1 mA)"
+			(at 114.3 248.92 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects hide
 				(font
 					(size 1.27 1.27)
 				)

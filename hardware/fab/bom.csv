@@ -26,6 +26,6 @@
 "SW1","BOOT","Button_Switch_SMD:SW_SPST_PTS810","","","1"
 "U1","ESP32-C6-MINI-1","RF_Module:ESP32-C6-MINI-1","ESP32-C6-MINI-1-N4","","1"
 "U2","AP7361C-33E","Package_TO_SOT_SMD:SOT-223-3_TabPin2","Diodes AP7361C-33E-13 (sufijo E = SOT223: 1=IN 2=GND 3=OUT; NO usar ER, pinout invertido)","","1"
-"U3","LTV-814S","Package_DIP:SMDIP-4_W9.53mm_Clearance8mm","","","1"
+"U3","LTV-814S","Package_DIP:SMDIP-4_W9.53mm_Clearance8mm","Lite-On LTV-814S-TA1-A-G (rango A: CTR 50-150 % a ±1 mA)","","1"
 "U4","USBLC6-2SC6","Package_TO_SOT_SMD:SOT-23-6","ST USBLC6-2SC6","","1"
 "U5","ESDA6V1-5SC6","Package_TO_SOT_SMD:SOT-23-6","ST ESDA6V1-5SC6","","1"
