@@ -75,7 +75,7 @@ flowchart LR
 - **Diseño reproducible por script** (KiCad 10 + API `pcbnew`):
   - [`gen_schematic.py`](hardware/scripts/gen_schematic.py) genera el esquemático a partir de la especificación;
   - [`build_pcb.py`](hardware/scripts/build_pcb.py) coloca los componentes, rutea a mano la red y las masas críticas, exporta la baja tensión a **Freerouting**, reimporta el ruteo, rellena los planos y coloca la serigrafía.
-- **Verificación:** ERC con 0 violaciones; DRC con 0 errores y 0 conexiones pendientes. La [auditoría](docs/auditoria_pcb_rev4.md) midió el aislamiento sobre la geometría real del cobre y comprobó el pinout contra las hojas de datos oficiales.
+- **Verificación:** ERC con 0 violaciones; DRC con 0 errores y 0 conexiones pendientes. La [auditoría](docs/auditoria_pcb.md) midió el aislamiento sobre la geometría real del cobre y comprobó el pinout contra las hojas de datos oficiales.
 - **Modelos 3D:** todas las piezas tienen modelo. El del ESP32-C6-MINI-1 se modeló aparte porque no está en la librería de KiCad.
 
 ### Tapa imprimible
@@ -137,8 +137,8 @@ esp32-smart-switch/
 ├── tools/                       simulaciones: QEMU (qemu/), ngspice de la entrada S1 (spice/) y simulador de la central
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
-    ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
-    ├── auditoria_pcb_rev4.md        auditoría de la PCB
+    ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 29 páginas, rev. 5)
+    ├── auditoria_pcb.md             auditoría de la PCB (rev. 5)
     └── animacion/                   script de Blender, video e imagen del montaje
 ```
 
@@ -255,7 +255,7 @@ Para que la entrada S1 lea bien el interruptor de pared hay que cumplir estas re
 
 - 📄 [Informe técnico (PDF)](docs/informe/informe_v2.pdf): cálculos de cada bloque, elección de componentes, diseño de la PCB, BOM justificada y plan de verificación.
 - 📋 [Especificación técnica](docs/especificacion_tecnica.md)
-- 🔍 [Auditoría de la PCB rev. 4](docs/auditoria_pcb_rev4.md)
+- 🔍 [Auditoría de la PCB rev. 5](docs/auditoria_pcb.md)
 - 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU, ngspice (entrada S1) y simulador de la central
 - 🗺️ [Esquemático (PDF)](docs/informe/figuras/esquematico_v2.pdf)
 
