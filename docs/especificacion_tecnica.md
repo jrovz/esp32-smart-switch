@@ -1,6 +1,6 @@
 # PLC_ESP32 V2: especificación técnica
 
-> **Estado:** rev. 5 (2026-12-07): rev. 4 más **R15** en la entrada S1 (§5.6). Rev. 4 (2026-11-30): red de **120 VAC / 60 Hz**; D7–D13 adoptadas (USB-C vertical, agujeros M3 para caja 2×4" y tapa con OLED + botón táctil por J3); esquemático y PCB implementados en `hardware/`, tapa imprimible en `hardware/tapa/`, firmware en `firmware/` (ver `docs/informe/informe_v2.pdf`)
+> **Estado:** rev. 6 (2026-12-09, placa de producto): 50 × 64,5 mm con esquinas redondeadas, bornera DB302 de 12 AWG, fusible SMD 0443.500DR, USB-C con segunda fuente, máscara negra + ENIG y serigrafía de producto (§7.3, D14). Rev. 5 (2026-12-07): rev. 4 más **R15** en la entrada S1 (§5.6). Rev. 4 (2026-11-30): red de **120 VAC / 60 Hz**; D7–D13 adoptadas (USB-C vertical, agujeros M3 para caja 2×4" y tapa con OLED + botón táctil por J3); esquemático y PCB implementados en `hardware/`, tapa imprimible en `hardware/tapa/`, firmware en `firmware/` (ver `docs/informe/informe_v2.pdf`)
 > **Alcance:** módulo de domótica de 1 canal, alimentado de la red de **120 VAC / 60 Hz**, para instalar dentro de la caja de un interruptor de pared.
 > **Herramientas:** KiCad 10 (esquemático y PCB), `kicad-cli` (ERC, DRC, render y exportación), ESP-IDF v6.1 (firmware propio; ESPHome solo como referencia histórica).
 
@@ -48,7 +48,7 @@ Rediseñar la tarjeta `PLC_ESP32.V1` como un dispositivo **pequeño, seguro y f�
 
 ### 3.3 Mecánicos
 - Placa de 2 capas, FR4 de 1,6 mm, cobre de 1 oz (2 oz si las pistas de potencia lo requieren).
-- Caja de interruptor **rectangular 2×4"** (interior ≈ 53 × 95 mm): ancho de placa ≤ 50 mm, se crece a lo largo. Tamaño implementado **50 × 71,5 mm**, con la antena del ESP32 sobresaliendo 5,2 mm por un borde corto. Objetivo inicial ≤ 45 × 40 mm (ver D10).
+- Caja de interruptor **rectangular 2×4"** (interior ≈ 53 × 95 mm): ancho de placa ≤ 50 mm, se crece a lo largo. Tamaño implementado **50 × 64,5 mm** (rev. 6; 71,5 mm hasta la rev. 5), con la antena del ESP32 sobresaliendo 5,2 mm por un borde corto. Objetivo inicial ≤ 45 × 40 mm (ver D10).
 - **4 agujeros M3 (Ø3,2 mm, NPTH)** en las esquinas, a 3,5 mm de los bordes, para fijar el módulo en la caja.
 - Bornera de tornillo de 5,08 mm de paso, apta para 300 V o más, centrada en el borde inferior con las entradas de cable hacia fuera: 1=`N`, 2=`L_OUT`, 3=`L`, 4=`S1` (orden fijado por el layout).
 
@@ -84,7 +84,7 @@ La barrera de aislamiento solo se cruza en tres componentes, cada uno con aislam
 ### 5.1 Entrada y protección
 | Ref | Componente | Función | Notas |
 |---|---|---|---|
-| F1 | Fusible lento T500mA (5×20 SMD o subminiatura), o resistencia fusible de 10 Ω / 1 W | Protege la rama de la fuente | **El fusible no protege la carga**: la línea de la carga la protege el disyuntor de la instalación |
+| F1 | Fusible lento T500mA / 250 VAC. Rev. 6: **SMD Littelfuse 0443.500DR** (NANO2 443, 10,1 × 3,1 mm, 50 A de corte a 250 VAC, UL E10480) | Protege la rama de la fuente | **El fusible no protege la carga**: la línea de la carga la protege el disyuntor de la instalación |
 | RV1 | Varistor de **150 VAC**, 7 mm (07D241K / S07K150) | Supresión de transitorios L–N | Va después de F1, para que un varistor en corto abra el fusible. Para 120 V, un varistor de 150 VAC limita los picos mucho mejor que uno de 275 VAC. **No es apto para 230 V**: si alguna vez se usa en red de 230 V, hay que cambiarlo por uno de 275 VAC (07D431K) |
 | — | Ranura y distancia L–N de 3 mm o más en la PCB | Aislamiento funcional | |
 
@@ -128,7 +128,7 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
 
 ### 5.6 Entrada del interruptor de pared (S1)
 - El interruptor de pared conecta `L` a `S1`. Las resistencias van de S1 al optoacoplador y de ahí a `N`.
-- **U3: LTV-814S**, versión SMD de terminales anchos (huella `SMDIP-4_W9.53mm_Clearance8mm`, 8 mm de fuga entre lados), montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo, ⚠ verificar código de pedido).
+- **U3: LTV-814S**, versión SMD estándar de 0,3" (opción S: 10,16 mm de punta a punta; Lite-On no fabrica una versión SMD ancha). La huella `SMDIP-4_W9.53mm_Clearance8mm` deja 8 mm entre los pads de los dos lados. Va montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo). **Código de pedido: Lite-On `LTV-814S-TA1-A`** (LCSC C108051) (rango A: CTR 50–150 % a ±1 mA, frente al 20–300 % sin rango; hoja de datos rev. K).
 - **R1–R3: 3 × 39 kΩ en serie (117 kΩ en total), 1206**, calculadas para 120 V:
   - A 120 V: I ≈ 1,03 mA<sub>rms</sub>, unos 41 mW por resistencia (16 % de 0,25 W).
   - A 108 V (−10 %): I ≈ 0,92 mA<sub>rms</sub>, que es el peor caso para la detección.
@@ -152,7 +152,7 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
   - Con S1 abierto y hasta 20 m de hilo (2 nF), siempre se lee "abierto", incluso con la cota más pesimista del CTR; el límite está entre 30 y 60 m.
 
 ### 5.7 Interfaz de programación y depuración
-- **J2: USB-C vertical GCT USB4120-03-C** (USB 2.0, 16 contactos, SMT, 6,5 mm de alto; LCSC C3445864) para programar y depurar por el USB-Serial-JTAG nativo del ESP32-C6, sin botones (el USB-JTAG puede reiniciar en modo descarga). Símbolo, huella y 3D obtenidos de LCSC/EasyEDA y **huella corregida contra el plano de GCT** (filas de pads a ±0,865 mm, pegs NPTH Ø0,52 mm, courtyard que incluye el blindaje).
+- **J2: USB-C vertical de 16 contactos con huella GCT USB4120-03-C** (USB 2.0, SMT, 6,5 mm de alto). Rev. 6: se compra el YUWENFA PTCFW-H12E-017 (LCSC C54829825); segundas fuentes SHOU HAN TYPE-C 16PLT-H6.5 (C3151748) y XUNPU TYPEC-303-ACP16 (C720628), con la misma huella para programar y depurar por el USB-Serial-JTAG nativo del ESP32-C6, sin botones (el USB-JTAG puede reiniciar en modo descarga). Símbolo, huella y 3D obtenidos de LCSC/EasyEDA y **huella corregida contra el plano de GCT** (filas de pads a ±0,865 mm, pegs NPTH Ø0,52 mm, courtyard que incluye el blindaje).
 - **R11, R12: 5,1 kΩ** de CC1/CC2 a GND (dispositivo USB-C: un cargador o PC entrega VBUS).
 - **U4: USBLC6-2SC6** (ESD en D+/D− y VBUS) junto al conector.
 - **D2: MBR0530** (Schottky 0,5 A) de VBUS a +5V: con la red conectada, +5V de PS1 no retroalimenta al PC; sin red, el USB alimenta el riel de 5 V (~4,65 V tras el diodo: el LDO y la bobina del relé siguen dentro de rango).
@@ -197,8 +197,9 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 
 ### 7.3 Ubicación (implementada en rev. 3)
 1. **Barrera horizontal:** zona LV arriba (y ≤ 33 mm) y zona HV abajo (y ≥ 39 mm), 6 mm entre ambas, con dos ranuras de 1 mm bajo K1 y bajo U3.
-2. Bornera centrada en el borde inferior; fusible y varistor a su izquierda, alineados con las entradas AC de PS1.
-3. PS1 vertical a la izquierda (salidas DC arriba, entradas AC abajo) y K1 vertical a su derecha (bobina arriba, contactos abajo); U3 y la cadena R1–R3 en la cara inferior.
+2. Bornera en el borde inferior, a la derecha de PS1, con el cuerpo enrasado con el borde y los rótulos N · LOAD · L · S1 encima. Varistor a su izquierda, bajo las entradas AC de PS1; rev. 6: fusible SMD en la cara inferior, bajo PS1.
+3. PS1 vertical a la izquierda (salidas DC arriba, entradas AC abajo) y K1 vertical a su derecha (bobina arriba, contactos abajo); U3 y la cadena R1–R3 en la cara inferior (rev. 6: R1–R3 junto al borde derecho).
+6. Rev. 6: bloque de advertencia y características en la zona HV libre de la cara superior; bloque de identificación (modelo, revisión, n.º de serie y QR) y aviso bilingüe en la cara inferior.
 4. ESP32-C6 centrado en el borde superior, con la antena sobresaliendo: las cuatro esquinas quedan libres para los agujeros M3 y el metal de los tornillos queda a ~12 mm de la antena.
 5. USB-C, ESD, driver del relé y pull-ups de arranque a la derecha del módulo; LDO, condensadores de 5 V y pads de prueba en la cara inferior, bajo la mitad DC de PS1.
 
@@ -206,36 +207,40 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 
 ## 8. Lista de materiales preliminar
 
+Los números de pieza de LCSC/JLCPCB de cada componente están en [`hardware/fab/bom.csv`](../hardware/fab/bom.csv).
+
 | Ref | Cant. | Componente | Encapsulado |
 |---|---|---|---|
 | U1 | 1 | ESP32-C6-MINI-1 (4 MB) | Módulo SMD |
 | U2 | 1 | AP7361C-33E | SOT-223 |
-| U3 | 1 | LTV-814S (terminales anchos) | SMDIP-4 W9,53 mm |
+| U3 | 1 | LTV-814S-TA1-A (SMD estándar, rango A) | SMDIP-4 W9,53 mm (8 mm entre pads) |
 | PS1 | 1 | HLK-PM01 | THT |
 | K1 | 1 | Omron G5NB-1A-E 5VDC | THT |
 | Q1 | 1 | AO3400A | SOT-23 |
 | D1 | 1 | 1N4148W | SOD-123 |
-| F1 | 1 | Fusible T500mA / 250 VAC | SMD o subminiatura |
+| F1 | 1 | Fusible T500mA / 250 VAC, Littelfuse 0443.500DR (LCSC C315874) | SMD 10,1 × 3,1 mm |
 | RV1 | 1 | Varistor 07D241K (150 VAC) | THT de 7 mm |
-| J1 | 1 | Bornera de 4 vías, 5,08 mm de paso, 300 V (1=N 2=L_OUT 3=L 4=S1) | THT |
-| J2 | 1 | USB-C vertical GCT USB4120-03-C (LCSC C3445864) | SMT + 4 THT de blindaje |
+| J1 | 1 | Bornera de tornillo M3, 4 vías, 5,0 mm de paso, DORABO DB302-5.0-4P (LCSC C5143708; cURus 300 V / 20 A, 12–20 AWG) (1=N 2=L_OUT 3=L 4=S1) | THT |
+| J2 | 1 | USB-C vertical de 16 contactos, YUWENFA PTCFW-H12E-017 (LCSC C54829825), huella GCT USB4120-03-C | SMT + 4 THT de blindaje |
 | U4 | 1 | USBLC6-2SC6 | SOT-23-6 |
 | D2 | 1 | MBR0530 | SOD-123 |
 | R11, R12 | 2 | 5,1 kΩ | 0603 |
 | J3 | 1 | JST-SH 6 vías vertical BM06B-SRSS-TB (1=3V3 2=GND 3=SDA 4=SCL 5=BTN 6=LED) | SMD, paso 1 mm |
 | U5 | 1 | ESDA6V1-5SC6 (TVS de 5 líneas para J3) | SOT-23-6 |
 | R13, R14 | 2 | 4,7 kΩ (pull-up I²C) | 0603 |
+| R15 | 1 | 4,7 kΩ, en paralelo con los LED de U3 (rev. 5, desvía la fuga capacitiva de S1) | 0603 |
 | C9 | 1 | 100 nF (3V3 de J3) | 0603 |
 | H1–H4 | 4 | Agujero de montaje M3 (no se monta) | NPTH Ø3,2 mm |
 | R1–R3 | 3 | 39 kΩ 1 % | 1206 |
 | R4 | 1 | 47 kΩ | 0603 |
 | R5 | 1 | 100 kΩ | 0603 |
 | R6 | 1 | 100 Ω | 0603 |
-| R7 | 1 | 10 kΩ | 0603 |
+| R7, R9, R10 | 3 | 10 kΩ (reset RC y pull-ups de arranque de GPIO8/GPIO9) | 0603 |
 | R8 | 1 | 1 kΩ | 0603 |
-| C1–C8 | 8 | 10 µF, 22 µF (C3/C8 en 1206), 1 µF, 100 nF | 0603 / 0805 / 1206 |
-| LED1 | 1 | LED de estado | 0603 |
+| C1–C8 | 8 | 10 µF, 22 µF (C3/C8 en 1206 junto al módulo; C6 en 0805 en el riel de 5 V), 1 µF, 100 nF | 0603 / 0805 / 1206 |
+| LED1 | 1 | LED de estado verde-amarillo, V<sub>F</sub> ≈ 2 V (un verde puro de ~3 V no encendería bien a 3,3 V con R8) | 0603 |
 | SW1 | 1 | Pulsador BOOT | SMD |
+| TP1–TP3, TP6–TP9 | 7 | Pad de prueba: rieles, UART, EN y BOOT (no se compra) | Ø1,5 mm |
 
 **Tapa (fuera de la PCB):** frente y retenedor impresos en PETG/ASA (`hardware/tapa/*.stl`), OLED 0,96" SSD1306 I²C de 4 pines (27,3 × 27,8 mm), módulo TTP223, LED de 3 mm + 1 kΩ, cable JST-SH de 6 hilos (~10 cm) con funda de 300 V, 2 tornillos 6-32 de cabeza plana.
 
@@ -310,10 +315,11 @@ La versión 1 (placa de 2 relés con ESP32 DevKit) queda en el repositorio origi
 2. ✅ Esquemático en KiCad 10 + ERC (0 violaciones).
 3. Simulación de la entrada S1.
 4. ✅ Ubicación, netclasses, reglas HV/LV y DRC.
-5. ✅ Ruteo (HV y masa del USB-C a mano por script, LV con Freerouting), render 3D y revisión de aislamiento: PCB de 50 × 71,5 mm con USB-C y agujeros M3.
+5. ✅ Ruteo (HV y masa del USB-C a mano por script, LV con Freerouting), render 3D y revisión de aislamiento: PCB de 50 × 71,5 mm con USB-C y agujeros M3 (rev. 6: 50 × 64,5 mm).
 6. ✅ Firmware ESPHome inicial (ahora en `firmware/legacy_esphome/`). **2026-12-01: se sustituye por firmware propio en ESP-IDF v6.1** (`firmware/main/`), pendiente de probar en una placa de desarrollo C6.
 6c. ✅ Firmware 0.2.0: WiFi, red de configuración, MQTT y alta con confirmación física (compila; tests en el PC). Pendiente de probar en placa con `tools/sim_central.py`.
 6b. ✅ Rev. 4: interfaz de tapa (J3 + ESD) y tapa imprimible con OLED y botón táctil (D13).
+6e. ✅ Rev. 6 (2026-12-09): placa de producto. Se volvió a colocar y rutear entera; ERC, DRC y paridad a 0; aislamiento medido 7,2 mm ([auditoría](auditoria_pcb.md)).
 6d. ✅ Rev. 5 (2026-12-07): R15 de 4,7 kΩ en paralelo con los LED de U3, elegida por simulación (§5.6), y regla de instalación del hilo S1. ERC con 0 violaciones; DRC sin errores nuevos (los 6 avisos documentados de la rev. 4) y sin conexiones pendientes.
 7. Fabricación del prototipo y pruebas de banco (§10).
 8. Revisión V2.1: medición de consumo (BL0942 con aislamiento), Matter.
@@ -331,7 +337,8 @@ La versión 1 (placa de 2 relés con ESP32 DevKit) queda en el repositorio origi
 | D7 | Regulador de 3,3 V | ✅ AP7361C-33E en SOT-223, pestaña a GND |
 | D8 | Desacople del módulo | ✅ 2 × 22 µF en 1206 (C3, C8) |
 | D9 | Orden de la bornera | ✅ 1=N, 2=L_OUT, 3=L, 4=S1 (fijado por el layout de rev. 3) |
-| D10 | Tamaño | ✅ 50 × 71,5 mm en una placa para caja 2×4" (−34 % de área frente a la V1); 45 × 40 mm requiere dos placas apiladas (V2.1) |
-| D11 | Programación | ✅ USB-C vertical GCT USB4120-03-C + ESD USBLC6-2SC6 + diodo MBR0530 |
+| D10 | Tamaño | ✅ 50 × 64,5 mm en una placa para caja 2×4" (rev. 6; 50 × 71,5 mm hasta la rev. 5); 45 × 40 mm requiere dos placas apiladas (V2.1) |
+| D11 | Programación | ✅ USB-C vertical (huella GCT USB4120-03-C; rev. 6: YUWENFA PTCFW-H12E-017) + ESD USBLC6-2SC6 + diodo MBR0530 |
 | D12 | Fijación | ✅ 4 agujeros M3 en las esquinas; ≥ 3 mm de cobre HV al borde del agujero (aislamiento básico, tornillos de nailon recomendados en el lado de red) |
 | D13 | Tapa e interfaz de usuario | ✅ Tapa impresa de una pieza (105 × 59 mm, o placa de pared de 114,3 × 69,85 mm), atornillada a las orejas de la handy box (6-32, 83,3 mm), con frente Decora, OLED 0,96" tras una ventana y TTP223 tras 1,2 mm de plástico. **Tapa aislante obligatoria** (nada metálico accesible conectado a la MBTS); cable de J3 con funda de 300 V, alejado de J1 y K1. Se descartó el inserto Decora + placa comercial: los tornillos de la placa (96,8 mm) caen casi en el borde del largo interior de la caja (98,4 mm), así que el soporte impreso tendría que apoyarse sobre el borde; una sola pieza es más simple y queda totalmente aislante |
+| D14 | Acabado de producto | ✅ Rev. 6: máscara negra, serigrafía blanca, ENIG y esquinas de radio 2,5 mm. Al pedir a JLCPCB: "Remove Mark". Sin logotipos UL/CE/FCC hasta certificar |
