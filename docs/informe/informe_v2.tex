@@ -42,7 +42,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small PLC\_ESP32 V2 --- Informe técnico de diseño}
-\fancyhead[R]{\small Rev.~0.4}
+\fancyhead[R]{\small Rev.~0.5}
 \fancyfoot[C]{\thepage}
 \setlength{\headheight}{14pt}
 
@@ -62,10 +62,10 @@
   \vspace{2cm}
   \begin{tabular}{ll}
     \textbf{Autor:}        & Juan Felipe Rodríguez Valencia \\
-    \textbf{Revisión:}     & 0.4 (tapa con OLED y botón táctil) \\
-    \textbf{Fecha:}        & 30 de noviembre de 2026 \\
+    \textbf{Revisión:}     & 0.5 (R15 en la entrada S1 y regla de instalación) \\
+    \textbf{Fecha:}        & 8 de diciembre de 2026 \\
     \textbf{Repositorio:}  & \url{https://github.com/jrovz/esp32-smart-switch} \\
-    \textbf{Herramientas:} & KiCad 10.0.8, \texttt{kicad-cli}, ESPHome \\
+    \textbf{Herramientas:} & KiCad 10.0.8, \texttt{kicad-cli}, ngspice 42, ESP-IDF 6.1 \\
   \end{tabular}
   \vfill
   \begin{minipage}{0.85\textwidth}
@@ -109,7 +109,7 @@ la V1.
 \begin{enumerate}
   \item Controlar una carga de iluminación de hasta \SI{5}{\ampere} a \SI{120}{\volt} (\SI{600}{\watt}).
   \item Conservar el interruptor de pared como mando local, operativo aunque no haya red WiFi.
-  \item Integrarse con Home Assistant mediante ESPHome y actualizarse por OTA.
+  \item Integrarse con la estación central de la casa mediante un firmware propio (ESP-IDF y MQTT) y actualizarse por OTA.
   \item Reducir el tamaño a \qtyproduct{45 x 40}{\milli\meter} o menos, para caber en una caja de pared estándar.
   \item Separar con claridad la zona de alta tensión (red) de la de baja tensión (MBTS) y documentar las
         decisiones de seguridad.
@@ -170,11 +170,11 @@ diseño de la V2.
 4 & No hay fusible, ni protección contra polaridad inversa o transitorios, ni separación entre alta y baja tensión. &
     Fusible, varistor, fuente encapsulada aislada y barrera de aislamiento de \SI{6}{\milli\meter} con ranura. \\
 5 & La lógica del riego estaba dentro de la rutina HTTP: sin un cliente conectado, el relé nunca se evaluaba. &
-    Lógica local en el dispositivo (automatizaciones ESPHome), independiente de la red. \\
+    Lógica local en el dispositivo (firmware propio en ESP-IDF), independiente de la red. \\
 6 & El RTC se ajustaba a la hora de compilación en cada arranque. El DHT11 (GPIO4) no tenía conector, y el código usaba un DS1307 (I\textsuperscript{2}C, \SI{5}{\volt}) sobre un conector de tres señales a \SI{3.3}{\volt}. &
     Se elimina el RTC: la hora llega por SNTP. Los sensores quedan como opción por I\textsuperscript{2}C. \\
 7 & Las credenciales WiFi estaban en el código fuente y en el historial de git. &
-    \texttt{secrets.yaml} fuera de control de versiones y aprovisionamiento por portal cautivo. \\
+    Credenciales en NVS, introducidas desde una red de configuración propia; nada en el código. \\
 8 & Placa de \SI{5400}{\milli\meter\squared}, toda de inserción, con la DevKit montada sobre pines. &
     Módulo soldado, pasivos SMD y área objetivo de \SI{1800}{\milli\meter\squared}. \\
 \bottomrule
@@ -189,7 +189,7 @@ diseño de la V2.
 \begin{description}[style=nextline,leftmargin=1.2cm]
   \item[RF-1] Encender y apagar una carga de corriente alterna mediante un relé.
   \item[RF-2] Leer el interruptor de pared (de palanca o pulsador) en el borne S1 y conmutar la carga localmente, aunque no haya WiFi.
-  \item[RF-3] Control remoto mediante la API nativa de ESPHome / Home Assistant, con servidor web local como respaldo.
+  \item[RF-3] Control remoto desde la estación central de la casa por MQTT (protocolo \texttt{plc/v1}), con una página web local como respaldo.
   \item[RF-4] Actualización de firmware por OTA.
   \item[RF-5] LED de estado y botón BOOT accesibles en el banco de pruebas.
   \item[RF-6] Restaurar el estado del relé tras un corte de energía (configurable).
@@ -248,7 +248,7 @@ Ninguna pista, plano o componente de la PCB cruza la barrera.
   \node[hvb] (prot) at (4.2,0)    {Fusible T500mA\\+ varistor 150 VAC};
   \node[hvb] (sin)  at (0,-2.3)     {R1--R3\\$3\times 39\,\mathrm{k}\Omega$};
   \node[hvb] (cont) at (4.2,-2.3)   {Contacto del relé\\K1 (13--14)};
-  \node[hvb] (led)  at (0,-4.6)     {LED del opto\\LTV-814S (1--2)};
+  \node[hvb] (led)  at (0,-4.6)     {LED del opto (1--2)\\+ R15 \SI{4.7}{\kilo\ohm}};
   \node[blk,draw=black,thick] (psu) at (8.4,0) {HLK-PM01\\AC-DC aislada};
   \node[lvb] (ldo)  at (12.6,0)    {LDO\\AP7361C-33E};
   \node[lvb] (coil) at (12.6,-2.3)   {Bobina K1\\+ AO3400A};
@@ -663,8 +663,111 @@ muy por debajo de $V_{IL}$. La entrada se lee como un nivel bajo estable, sin ri
 Sumando el filtro antirrebote de \SI{50}{\milli\second} del firmware, la latencia máxima es de
 $\approx\SI{115}{\milli\second}$, imperceptible al accionar una luz. Si se quisiera respuesta más
 rápida, C5 = \SI{470}{\nano\farad} reduciría la latencia de apertura a $\approx\SI{31}{\milli\second}$,
-a cambio de más rizado. Todo este análisis se confirmará con una simulación en ngspice a
-\SI{100}{\volt} y \SI{140}{\volt}.
+a cambio de más rizado. La simulación en ngspice de la sección siguiente confirma este análisis.
+
+\subsubsection{Simulación en ngspice}
+La entrada se simuló con ngspice 42 (\nolinkurl{tools/spice/}) con el circuito exacto del esquemático.
+El LTV-814S se modela de forma conductual, porque no hay modelo SPICE oficial:
+\begin{itemize}
+  \item dos LED IR en antiparalelo ($V_F\approx\SI{1.05}{\volt}$ a \SI{1}{\milli\ampere});
+  \item un fototransistor que absorbe $\mathrm{CTR}\cdot|i_F|$ y se satura cerca de \SI{0}{\volt};
+  \item CTR entre \SI{20}{\percent} y \SI{300}{\percent}\verif, con dos supuestos para corrientes por debajo de \SI{1}{\milli\ampere}: CTR constante (cota pesimista) y CTR proporcional a $i_F$ (cota optimista).
+\end{itemize}
+Cada forma de onda de \net{SW_IN} se muestrea cada \SI{5}{\milli\second} con los umbrales $V_{IL}$ y $V_{IH}$
+del ESP32-C6. Después pasa por el código real de antirrebote del firmware
+(\nolinkurl{firmware/main/input_logic.c}), para contar cuántas veces alternaría la luz. El script
+\nolinkurl{tools/spice/s1_sim.py} barre tensión de red, CTR, tolerancia de C5 (\SIrange{0.6}{1.2}{\micro\farad}),
+capacidad del cableado y valor de R15, y falla si no se cumple algún criterio.
+
+\begin{table}[H]
+\centering
+\caption{Resultados de la simulación de la entrada S1 (rev.~0.5, con R15).}
+\label{tab:s1sim}
+\small
+\begin{tabularx}{\textwidth}{@{}LLl@{}}
+\toprule
+Comprobación & Criterio & Resultado \\
+\midrule
+\net{SW_IN} con S1 cerrado, peor caso (\SI{100}{\volt}, CTR mínimo, C5 = \SI{0.6}{\micro\farad}) & $<\SI{0.8}{\volt}$ ($V_{IL}=\SI{0.825}{\volt}$) & \SI{0.365}{\volt} \\
+Alternancias del firmware por maniobra, \SIrange{100}{132}{\volt} & Exactamente una & Una en todos los casos \\
+Latencia al cerrar / al abrir & Imperceptible & \SIrange{55}{100}{\milli\second} / \SIrange{90}{130}{\milli\second} \\
+Potencia por resistencia a \SI{140}{\volt} & $<\SI{50}{\percent}$ de \SI{250}{\milli\watt} & \SI{55}{\milli\watt} (\SI{22}{\percent}) \\
+S1 abierto con \SI{20}{\metre} de hilo (\SI{2}{\nano\farad}), \SI{132}{\volt}, CTR pesimista & Se lee ``abierto'' & Sí (\net{SW_IN} = \SI{3.3}{\volt}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.49\textwidth]{s1_deteccion.png}\hfill
+  \includegraphics[width=0.49\textwidth]{s1_cable_largo.png}
+  \caption{Simulación de \net{SW_IN}. Izquierda: cierre y apertura de S1 en el peor caso de detección
+  (\SI{100}{\volt}, CTR mínimo). Derecha: S1 abierto con \SI{5}{\nano\farad} de cable y CTR máximo
+  constante, el primer caso de la cota pesimista que se lee como cerrado con R15.}
+  \label{fig:s1sim}
+\end{figure}
+
+\subsubsection{R15: fuga capacitiva del cableado (rev.~0.5)}\label{sec:r15}
+La simulación encontró un fallo que el análisis anterior no cubría. Con el interruptor \emph{abierto},
+el hilo de S1 corre junto a la fase L y la capacidad entre ambos, $C_w$, deja pasar una corriente de fuga
+hacia los LED del optoacoplador:
+\begin{equation}
+  I_\mathrm{fuga}\approx V_\mathrm{red}\cdot 2\pi f C_w
+  =\SI{132}{\volt}\cdot 2\pi\cdot\SI{60}{\hertz}\cdot\SI{0.5}{\nano\farad}\approx\SI{25}{\micro\ampere}
+  \quad(\approx\SI{5}{\metre}\text{ de cable a }\SI{100}{\pico\farad\per\metre}\verif).
+\end{equation}
+En la rev.~0.4 los LED no tenían nada en paralelo. Con un CTR alto, esos \SI{25}{\micro\ampere} bastan
+para que el colector absorba los \SI{52.7}{\micro\ampere} de la ecuación anterior: el firmware leería
+``cerrado'' con el interruptor abierto. El firmware no puede distinguirlo, porque el GPIO ve un nivel
+bajo limpio.
+
+La rev.~0.5 añade \textbf{R15 = \SI{4.7}{\kilo\ohm}} (0603) en paralelo con los LED, entre los pines 1 y 2
+de U3:
+\begin{itemize}
+  \item \textbf{Con el interruptor abierto}, la fuga se va por R15 y la tensión de los LED se queda por
+        debajo de su umbral ($\approx\SI{0.9}{\volt}$). Con \SI{2}{\nano\farad} el pico es
+        $\SI{141}{\micro\ampere}\times\SI{4.7}{\kilo\ohm}\approx\SI{0.66}{\volt}$, así que los LED no
+        conducen.
+  \item \textbf{Con el interruptor cerrado}, R15 solo desvía $\approx\SI{0.2}{\milli\ampere}$ de los
+        \SI{1.2}{\milli\ampere} de pico (a \SI{100}{\volt}), y la detección conserva margen.
+  \item \textbf{Disipación:} menos de \SI{0.3}{\milli\watt}, porque solo ve la tensión de los LED.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Elección de R15 por simulación. Detección: \SI{100}{\volt}, CTR mínimo, C5 = \SI{0.6}{\micro\farad}.
+Cable: \SI{132}{\volt} y CTR máximo constante (cota pesimista).}
+\label{tab:r15}
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+R15 & \net{SW_IN} máx. (cerrado) & Margen a $V_{IL}$ & Cable tolerado \\
+\midrule
+Sin R15 (rev.~0.4) & \SI{0.252}{\volt} & \SI{0.573}{\volt} & $<\SI{0.5}{\nano\farad}$ ($<\SI{5}{\metre}$) \\
+\SI{5.6}{\kilo\ohm} & \SI{0.346}{\volt} & \SI{0.479}{\volt} & \SI{2}{\nano\farad} (\SIrange{20}{40}{\metre}) \\
+\textbf{\SI{4.7}{\kilo\ohm} (rev.~0.5)} & \SI{0.365}{\volt} & \SI{0.460}{\volt} & \SI{3}{\nano\farad} (\SIrange{30}{60}{\metre}) \\
+\SI{3.3}{\kilo\ohm} & \SI{0.443}{\volt} & \SI{0.382}{\volt} & \SI{4}{\nano\farad} (\SIrange{40}{80}{\metre}) \\
+\SI{2.7}{\kilo\ohm} & \SI{0.913}{\volt} & $-\SI{0.088}{\volt}$ & Falla la detección \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se elige \SI{4.7}{\kilo\ohm}: multiplica por más de seis la longitud de hilo tolerada y deja
+\SI{0.46}{\volt} de margen en la detección. Los valores por debajo de $\approx\SI{3}{\kilo\ohm}$ rompen la
+detección, así que no conviene acercarse a ese límite, donde la tolerancia de R15 y la variación de $V_F$
+con la temperatura pesan más.
+
+\paragraph{Regla de instalación.} Para que S1 lea bien el interruptor (README, \emph{Instalación eléctrica}):
+\begin{enumerate}
+  \item Lo recomendado es montar el módulo en la misma caja que el interruptor, donde el hilo de S1 mide centímetros.
+  \item Si el interruptor está en otra caja, el hilo de S1 mide \SI{20}{\metre} como máximo
+        (\SI{5}{\metre} en placas rev.~0.4, sin R15).
+  \item El interruptor debe ser simple, de un polo, conectado entre L y S1. Los interruptores con piloto
+        luminoso (neón o LED) o electrónicos dejan pasar con el contacto abierto una corriente del orden
+        de la de detección; ni R15 ni el firmware pueden distinguirla.
+  \item El interruptor se alimenta del mismo circuito (el mismo interruptor automático) que el módulo, para
+        que al cortar ese circuito el borne S1 también quede sin tensión.
+\end{enumerate}
 
 % =====================================================================
 \section{Diseño de la PCB}
@@ -761,7 +864,7 @@ Es un punto de partida: una vez que el esquemático se edita en KiCad, el archiv
   \item \textbf{Netlist:} se exportó y se comparó red por red con la especificación
         (tabla~\ref{tab:redes}). Coinciden las 23 redes con nombre; los GPIO libres aparecen como no
         conectados.
-  \item \textbf{Huellas:} los 39 componentes tienen huella asignada, con variantes de soldadura manual
+  \item \textbf{Huellas:} los 52 componentes de la rev.~0.5 tienen huella asignada, con variantes de soldadura manual
         (\emph{HandSolder}) para los pasivos SMD.
 \end{itemize}
 
@@ -775,10 +878,10 @@ Es un punto de partida: una vez que el esquemático se edita en KiCad, el archiv
 Red & Zona & Pines conectados \\
 \midrule
 \net{L}          & HV & J1.3, F1.2, K1.13 \\
-\net{N}          & HV & J1.1, PS1.2, RV1.2, U3.2 \\
+\net{N}          & HV & J1.1, PS1.2, RV1.2, U3.2, R15.2 \\
 \net{L_F}        & HV & F1.1, PS1.1, RV1.1 \\
 \net{L_OUT}      & HV & J1.2, K1.14 \\
-\net{S1}, \net{S1_A}, \net{S1_B}, \net{OPTO_A} & HV & J1.4 -- R1 -- R2 -- R3 -- U3.1 \\
+\net{S1}, \net{S1_A}, \net{S1_B}, \net{OPTO_A} & HV & J1.4 -- R1 -- R2 -- R3 -- U3.1 (y R15.1, rev.~0.5) \\
 \net{+5V}        & LV & PS1.4, C1, C6, D1.K, D2.K, K1.A1, U2.VI, TP1 \\
 \net{VBUS}       & LV & J2.A4/A9/B4/B9, U4.VBUS, D2.A \\
 \net{CC1}, \net{CC2} & LV & J2.A5 -- R11, J2.B5 -- R12 \\
@@ -858,8 +961,8 @@ quedan libres. Los tornillos quedan a unos \SI{12}{\milli\meter} de la antena.
   \item \textbf{Zona HV, cara superior:} bornera J1 centrada en el borde inferior con las entradas de
         cable hacia fuera, portafusibles F1 y varistor RV1 alineados con las entradas AC de PS1, y
         contactos de K1.
-  \item \textbf{Zona HV, cara inferior:} la cadena R1--R3, bajo la mitad AC de la fuente, y la
-        derivación de L hacia el fusible.
+  \item \textbf{Zona HV, cara inferior:} la cadena R1--R3, bajo la mitad AC de la fuente, R15 entre las
+        pistas que bajan a los pines 1 y 2 de U3 (rev.~0.5), y la derivación de L hacia el fusible.
   \item \textbf{Zona LV:} ESP32-C6 centrado en el borde superior con la antena sobresaliendo
         \SI{5.2}{\milli\meter} (la opción de mejor rendimiento de RF según Espressif); a su izquierda, el
         desacople y el reset; a su derecha, el botón BOOT, el LED, el USB-C con su ESD y sus resistencias
@@ -915,7 +1018,8 @@ El archivo \texttt{plc\_esp32\_v2.kicad\_dru} añade las reglas de aislamiento:
   \item HV $\leftrightarrow$ planos de GND: \SI{4}{\milli\meter}.
   \item Dos excepciones justificadas: \SI{1}{\milli\meter} entre los pads de cada resistencia de la cadena
         S1 ($\approx\SI{57}{\volt}$ de pico por resistencia) y \SI{0.5}{\milli\meter} entre los pines
-        del LED del optoacoplador (OPTO\_A--N, $\approx\SI{1.2}{\volt}$).
+        del LED del optoacoplador (OPTO\_A--N, $\approx\SI{1.2}{\volt}$). La misma regla cubre R15, que
+        está en paralelo con esos LED (rev.~0.5; sus pads quedan a \SI{0.85}{\milli\meter}).
 \end{itemize}
 Freerouting estrecha a \SIrange{0.15}{0.19}{\milli\meter} los tramos que salen de los pines del ESP32
 (paso de \SI{0.8}{\milli\meter}). El mínimo de la placa se fijó en \SI{0.125}{\milli\meter} (5~mil), por
@@ -941,7 +1045,7 @@ agujeros H1 y H2.
 \subsection{Verificación}
 \begin{table}[H]
 \centering
-\caption{Resultado del DRC final (\texttt{kicad-cli pcb drc -{}-severity-all}).}
+\caption{Resultado del DRC final de la rev.~0.5 (\texttt{kicad-cli pcb drc -{}-severity-all -{}-schematic-parity}).}
 \label{tab:drc}
 \small
 \begin{tabularx}{\textwidth}{@{}lrL@{}}
@@ -953,7 +1057,7 @@ Conexiones pendientes & 0 & 50 redes completas \\
 Solapamiento de courtyards & 0 & --- \\
 Serigrafía & 5 avisos & Contornos de librería (relé, optoacoplador y ESP32, cuya antena sobresale del borde) cortados por el borde o las ranuras; el fabricante los recorta \\
 Huella distinta de la librería & 1 aviso & El courtyard del ESP32 se recortó a propósito (el de la librería incluye la zona libre de \SI{15}{\milli\meter} de la antena) \\
-Paridad con el esquemático & 0 discrepancias reales & 49 avisos del campo interno \texttt{ki\_fp\_filters}, que KiCad guarda como filtro de huella y no como campo \\
+Paridad con el esquemático & 0 discrepancias reales & 50 avisos del campo interno \texttt{ki\_fp\_filters}, que KiCad guarda como filtro de huella y no como campo \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -964,16 +1068,26 @@ Paridad con el esquemático & 0 discrepancias reales & 49 avisos del campo inter
 \small
 \begin{tabularx}{\textwidth}{@{}lL@{}}
 \toprule
-Pistas & 380 segmentos, \SI{847}{\milli\meter} (\SI{151}{\milli\meter} en HV) \\
+Pistas & 382 segmentos, \SI{848}{\milli\meter} (\SI{152}{\milli\meter} en HV) \\
 Vías & 105 (cosido GND, vías fijas de masa y vías del autorruteador) \\
-Componentes & 51: 32 en la cara superior y 19 en la inferior; 41 SMD (con 7 pads de prueba), 6 con pines pasantes y 4 agujeros NPTH \\
+Componentes & 52: 32 en la cara superior y 20 en la inferior; 42 SMD (con 7 pads de prueba), 6 con pines pasantes y 4 agujeros NPTH \\
 Área & \SI{3575}{\milli\meter\squared} ($-\SI{34}{\percent}$ respecto a la V1) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
+\paragraph{Rev.~0.5.} R15 (sección~\ref{sec:r15}) se añadió con una edición puntual de la placa, sin repetir
+el autorruteo. La huella se colocó en la cara inferior, entre las pistas que bajan a los pines 1 y 2 de U3,
+con dos tramos cortos de pista fijados. El DRC no muestra errores nuevos. Una medición independiente sobre
+los polígonos reales del cobre da:
+\begin{itemize}
+  \item \SI{9.9}{\milli\meter} de R15 al cobre de baja tensión más cercano (se exigen \SI{4}{\milli\meter} de aire y \SI{6}{\milli\meter} de fuga);
+  \item \SI{0.85}{\milli\meter} entre sus pads (se exigen \SI{0.5}{\milli\meter});
+  \item el mínimo entre la red y la baja tensión sigue en \SI{7.5}{\milli\meter}.
+\end{itemize}
+
 \subsection{Modelos 3D}
-Una auditoría automática comprobó que las 40 huellas con componente físico referencian un modelo 3D y
+Una auditoría automática comprobó que las 41 huellas con componente físico referencian un modelo 3D y
 que el archivo existe. Las 11 restantes no llevan modelo porque no tienen cuerpo: los 7 pads de prueba
 (cobre expuesto) y los 4 agujeros M3. El modelo del USB-C (J2) es el VRML de LCSC/EasyEDA: el STEP del
 mismo paquete viene invertido en el eje $z$ (de \SIrange{-7.45}{0.77}{\milli\meter}) y quedaba bajo la
@@ -1097,83 +1211,41 @@ porque comparte la caja con los conductores de red.
 \section{Firmware}
 % =====================================================================
 
-El firmware usa ESPHome sobre el framework ESP-IDF, que da soporte al ESP32-C6; la configuración
-completa está en \nolinkurl{firmware/plc_esp32_v2.yaml} (pendiente de compilar y probar en placa). La
-automatización que une el interruptor con el relé se ejecuta \emph{en el propio dispositivo}, así que
-cumple RF-2 aunque no haya WiFi ni Home Assistant. Núcleo de la configuración:
+El firmware es propio, en C sobre ESP-IDF 6.1 (FreeRTOS), y está en \nolinkurl{firmware/}. Sustituye a la
+configuración de ESPHome de la primera versión de este informe, que se conserva como referencia en
+\nolinkurl{firmware/legacy_esphome/}. Cumple RF-2 por diseño: el interruptor de pared y el botón de la tapa
+actúan en el propio dispositivo, con o sin red. Las reglas que lo estructuran son:
+\begin{itemize}
+  \item el relé se fija en bajo antes que cualquier otra cosa al arrancar;
+  \item solo una tarea de control mueve el relé; las entradas, la red y la tapa le envían eventos;
+  \item la falta de red nunca reinicia el chip, porque un reinicio soltaría el relé;
+  \item ni la tarea de control ni el muestreo de las entradas esperan nunca a la red.
+\end{itemize}
 
-\begin{verbatim}
-esphome:
-  name: plc-esp32-v2
-esp32:
-  variant: esp32c6
-  framework:
-    type: esp-idf
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  ap: {}                      # punto de acceso de respaldo
-captive_portal:
-api:
-  encryption:
-    key: !secret api_key
-ota:
-  - platform: esphome
-    password: !secret ota_password
-logger:
-  hardware_uart: USB_SERIAL_JTAG
+\begin{table}[H]
+\centering
+\caption{Módulos del firmware (versión 0.2).}
+\label{tab:fw}
+\small
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule
+Módulo & Función \\
+\midrule
+\texttt{relay.c} & Relé en bajo desde el primer instante; LED de la tapa y latido del LED de la placa \\
+\texttt{inputs.c}, \texttt{input\_logic.c} & Muestreo cada \SI{5}{\milli\second} con antirrebote (\SI{50}{\milli\second} en S1). S1 en modo palanca o pulsador; toque corto, largo (\SI{0.6}{\second}) y de \SI{5}{\second} en la tapa \\
+\texttt{state\_store.c} & Estado del relé en NVS, guardado \SI{3}{\second} después del último cambio, y contador de arranques \\
+\texttt{ui.c} & OLED SSD1306 con LVGL 9: estado, WiFi y conexión con la central; se apaga sola \\
+\texttt{wifi\_mgr.c}, \texttt{prov\_portal.c} & WiFi con reconexión de \SIrange{1}{60}{\second}; red de configuración \texttt{PLC-xxxxxx} con página web propia \\
+\texttt{mqtt\_link.c}, \texttt{proto.c} & Conexión MQTT con la estación central (protocolo \texttt{plc/v1}): estado, salud, órdenes con confirmación y alta con confirmación física en la tapa \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-switch:
-  - platform: gpio
-    id: rele
-    name: "Luz"
-    pin: GPIO2
-    restore_mode: RESTORE_DEFAULT_OFF
-
-binary_sensor:
-  - platform: gpio
-    id: interruptor
-    pin:
-      number: GPIO3
-      inverted: true          # SW_IN activo en bajo
-    filters:
-      - delayed_on_off: 50ms
-    on_state:
-      - switch.toggle: rele   # funciona sin red
-
-status_led:
-  pin: GPIO22
-\end{verbatim}
-
-Los secretos se guardan en \texttt{secrets.yaml}, que está excluido de git. La combinación de
-\texttt{on\_state} con \texttt{switch.toggle} hace que cada cambio del interruptor de palanca
-alterne la luz, igual que en un circuito conmutado; para un pulsador se usaría \texttt{on\_press}.
-La integración con Matter u OpenThread queda para una fase posterior.
-
-La tapa (sección~\ref{sec:tapa}) añade el bus I\textsuperscript{2}C a \SI{100}{\kilo\hertz}, la pantalla
-y el botón. Un toque corto alterna el relé y un toque largo solo enciende la pantalla; un
-\texttt{script} en modo \texttt{restart} la apaga a los \SI{30}{\second} de la última actividad:
-
-\begin{verbatim}
-i2c:
-  sda: GPIO6
-  scl: GPIO7
-  frequency: 100kHz           # t_r con la ESD de U5 (ec. tr)
-display:
-  - platform: ssd1306_i2c
-    id: oled
-    model: "SSD1306 128x64"
-    address: 0x3C
-binary_sensor:
-  - platform: gpio
-    id: tapa_btn
-    pin: GPIO14               # salida del TTP223, activa en alto
-    on_click:
-      - max_length: 600ms
-        then: [switch.toggle: rele]
-      - min_length: 600ms
-        then: [script.execute: wake_screen]
-\end{verbatim}
+\paragraph{Verificación.} La lógica pura (antirrebote, clics y protocolo) tiene tests que corren en el PC con
+AddressSanitizer y UBSan. El firmware completo arranca en QEMU (ESP32-C6 emulado, sin la parte de red, que
+QEMU no emula): arranca estable, conserva NVS entre arranques y tolera la ausencia de la OLED. La entrada S1
+se validó junto con el circuito en la simulación de la sección~\ref{sec:s1}. Falta probarlo en una placa
+real.
 
 % =====================================================================
 \section{Lista de materiales}
@@ -1224,6 +1296,7 @@ H1--H4 & 4 & Agujero M3 (no se compra) & NPTH \O{}\SI{3.2}{\milli\meter} & Fijac
 J3 & 1 & JST BM06B-SRSS-TB & JST-SH 6 vías vertical & Cable a la tapa; paso de \SI{1}{\milli\meter}, con retención. \\
 U5 & 1 & ESDA6V1-5SC6 & SOT-23-6, cara inferior & TVS de 5 líneas para lo que sale a la tapa. \\
 R13, R14 & 2 & \SI{4.7}{\kilo\ohm} & 0603, cara inferior & Pull-ups de I\textsuperscript{2}C. \\
+R15 & 1 & \SI{4.7}{\kilo\ohm} & 0603, cara inferior (HV) & Rev.~0.5: en paralelo con los LED de U3; desvía la fuga capacitiva del cable de S1 (sección~\ref{sec:r15}). En la BOM se agrupa con R13--R14. \\
 C9 & 1 & \SI{100}{\nano\farad} & 0603, cara inferior & Desacople del \SI{3.3}{\volt} de J3. \\
 \midrule
 \multicolumn{5}{@{}l}{\emph{Tapa (fuera de la PCB)}} \\
@@ -1250,13 +1323,14 @@ C9 & 1 & \SI{100}{\nano\farad} & 0603, cara inferior & Desacople del \SI{3.3}{\v
 Etapa & Prueba & Criterio de aceptación \\
 \midrule
 Diseño & ERC y DRC con \texttt{kicad-cli}, incluidas las reglas entre zonas HV y LV & 0 violaciones \\
-Diseño & Simulación en ngspice de la entrada S1 a \SI{100}{\volt} y \SI{140}{\volt}, \SI{60}{\hertz} & \net{SW_IN} $<\SI{0.8}{\volt}$ a \SI{100}{\volt}; $P_R<\SI{50}{\percent}$ de su potencia nominal a \SI{140}{\volt} \\
+Diseño & \textbf{Hecho:} simulación en ngspice de la entrada S1 de \SIrange{100}{140}{\volt}, \SI{60}{\hertz}, con el antirrebote del firmware (tabla~\ref{tab:s1sim}) & \net{SW_IN} $<\SI{0.8}{\volt}$ a \SI{100}{\volt}; $P_R<\SI{50}{\percent}$ de su potencia nominal a \SI{140}{\volt}; ``abierto'' con \SI{20}{\metre} de hilo. Resultado: \SI{0.37}{\volt}, \SI{22}{\percent}, cumple \\
 Diseño & Revisión del render 3D & Antena libre, ranura presente, distancias cumplidas \\
 Diseño & Encaje virtual de PCB, cable y tapa en la caja (Blender) & Sin interferencias; $\geq\SI{5}{\milli\meter}$ entre la tapa y el componente más alto \\
 Banco sin red & Tapa: OLED, toque a través del plástico, LED y apagado de la pantalla & Detección fiable con dedo seco y húmedo; sin falsos disparos en 24 h \\
 Banco sin red & Alimentación de \SI{5}{\volt} de laboratorio: arranque, programación por USB, relé, LED & Funciona; consumo dentro de la tabla~\ref{tab:balance} \\
 Banco sin red & Transmisión WiFi sostenida durante 10 minutos & Temperatura del LDO $<\SI{100}{\celsius}$; sin reinicios \\
 Banco con red & Transformador de aislamiento + lámpara en serie; con variac, \SIrange{108}{132}{\volt} & S1 detecta en todo el rango; sin calentamiento anormal \\
+Banco con red & Fuga del cableado: \SI{2.2}{\nano\farad} entre L y el borne S1, con S1 abierto (simula $\approx\SI{20}{\metre}$ de hilo) & \net{SW_IN} se queda en alto; confirma el modelo del LTV-814 \\
 Térmica & 1 hora a \SI{5}{\ampere} dentro de la caja cerrada & Ningún componente supera su temperatura nominal \\
 Robustez & 1000 ciclos de conmutación y cortes de energía repetidos & Sin bloqueos; el estado se restaura según la configuración \\
 \bottomrule
@@ -1271,6 +1345,10 @@ Robustez & 1000 ciclos de conmutación y cortes de energía repetidos & Sin bloq
         académico, no para venta. Las pruebas con red se hacen con transformador de aislamiento.
   \item \textbf{Neutro obligatorio:} la fuente necesita L y N en la caja. Muchas instalaciones antiguas
         solo llevan la fase al interruptor.
+  \item \textbf{Instalación de S1:} no funciona con interruptores con piloto luminoso o electrónicos, porque su
+        fuga se lee como ``cerrado''. Con el interruptor en otra caja, el hilo de S1 debe medir
+        \SI{20}{\metre} como máximo, y el interruptor debe alimentarse del mismo circuito que el módulo
+        (sección~\ref{sec:r15}).
   \item \textbf{Cargas LED:} su corriente de arranque puede soldar los contactos del relé.
   \item \textbf{RF dentro de la caja metálica:} la handy box es de acero y solo la tapa impresa deja
         salir la señal; la antena queda a $\approx\SI{11}{\milli\meter}$ de la pared del extremo. Hay que
@@ -1309,6 +1387,8 @@ D10 & Tamaño de la placa & \qtyproduct{50 x 71.5}{\milli\meter} para caja 2$\ti
 D11 & Programación & USB-C vertical GCT USB4120-03-C + USBLC6-2SC6 + MBR0530 & Adoptada \\
 D12 & Fijación & 4 agujeros M3; $\geq\SI{3}{\milli\meter}$ de cobre HV al agujero & Adoptada \\
 D13 & Tapa e interfaz & Tapa impresa de una pieza con OLED 0,96'', TTP223 y LED, conectada por J3 (JST-SH) con ESD; tapa aislante obligatoria & Adoptada \\
+D14 & Firmware & Propio en ESP-IDF 6.1, conectado a una estación central por MQTT; ESPHome queda como referencia & Adoptada \\
+D15 & Fuga del cable de S1 & R15 = \SI{4.7}{\kilo\ohm} en paralelo con los LED de U3 (rev.~0.5) y regla de instalación: \SI{20}{\metre} como máximo, interruptor sin piloto, mismo circuito & Adoptada \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1317,9 +1397,9 @@ D13 & Tapa e interfaz & Tapa impresa de una pieza con OLED 0,96'', TTP223 y LED,
 \section{Trabajo futuro}\label{sec:futuro}
 % =====================================================================
 \begin{enumerate}
-  \item Validar los valores marcados con \verif{} contra las hojas de datos y simular la entrada S1 en ngspice.
+  \item Validar los valores marcados con \verif{} contra las hojas de datos, en particular la curva CTR--$I_F$ del LTV-814 que usa la simulación de S1.
   \item Revisión manual de la PCB en KiCad (estética de la serigrafía, optimización de pistas del autorruteador) y pedido del prototipo.
-  \item Compilar y probar el firmware ESPHome (\nolinkurl{firmware/plc_esp32_v2.yaml}) en una placa de desarrollo ESP32-C6 con la OLED y el TTP223.
+  \item Probar el firmware ESP-IDF (que ya arranca en QEMU sin red) en una placa de desarrollo ESP32-C6 con la OLED y el TTP223, y su conexión con la estación central.
   \item Imprimir la tapa, medir el ajuste real de los módulos (las dimensiones de la OLED varían entre fabricantes) y ajustar \nolinkurl{gen_tapa.py}.
   \item Fase 2 de la tapa: una placa propia con TTP223, pad de cobre, LED y conector, en lugar de los módulos sueltos.
   \item Fabricar el prototipo y ejecutar el plan de verificación.
@@ -1372,7 +1452,8 @@ Resto & --- & --- & Sin conectar (marcados en el esquemático). \\
   \item Freerouting 2.5.0 (Java 25) para el autorruteo de la baja tensión.
   \item Tapa: \nolinkurl{hardware/tapa/gen_tapa.py} (Blender 4.0, geometría por script con booleanas exactas) genera los STL; \nolinkurl{docs/animacion/encaje_caja.py} monta PCB, cable y tapa en la caja y renderiza la animación.
   \item Servidor MCP de KiCad (Seeed Studio) para analizar el diseño de forma asistida.
-  \item Especificación de origen: \texttt{docs/especificacion\_tecnica.md} (rev.~4).
+  \item Especificación de origen: \texttt{docs/especificacion\_tecnica.md} (rev.~5).
+  \item Simulaciones: ngspice 42 para la entrada S1 (\nolinkurl{tools/spice/}) y QEMU de Espressif para el firmware (\nolinkurl{tools/qemu/}).
 \end{itemize}
 
 \section*{Referencias}
@@ -1386,7 +1467,8 @@ Resto & --- & --- & Sin conectar (marcados en el esquemático). \\
   \item Diodes Inc., \emph{AP7361C 1\,A Low Dropout Linear Regulator Datasheet} (y \emph{AP2112}, para el análisis de la rev.~0.1).
   \item IEC 60664-1, \emph{Insulation coordination for equipment within low-voltage supply systems}.
   \item IPC-2221, \emph{Generic Standard on Printed Board Design}.
-  \item ESPHome, documentación oficial: \url{https://esphome.io}.
+  \item Espressif Systems, \emph{ESP-IDF Programming Guide} (v6.1): \url{https://docs.espressif.com/projects/esp-idf}.
+  \item ngspice, \emph{User's Manual} (versión 42): \url{https://ngspice.sourceforge.io}.
 \end{enumerate}
 
 \end{document}
