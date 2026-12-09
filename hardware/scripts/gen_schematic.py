@@ -32,6 +32,7 @@ STUB = 2.54
 # Piezas de compra (LCSC/JLCPCB, buscadas el 2026-12-09). Se aplican en place() y
 # tienen prioridad sobre el MPN que se pase en extra.
 PIEZAS = {
+    'J2': {'MPN': 'YUWENFA PTCFW-H12E-017 (2.ª fuente: SHOU HAN TYPE-C 16PLT-H6.5 C3151748, XUNPU TYPEC-303-ACP16 C720628); misma huella que GCT USB4120-03-C', 'LCSC Part': 'C54829825'},
     'C1': {'MPN': 'Samsung CL21A106KAYNNNE (25 V)', 'LCSC Part': 'C15850'},
     'C2': {'MPN': 'Samsung CL21A106KAYNNNE (25 V)', 'LCSC Part': 'C15850'},
     'C3': {'MPN': 'Samsung CL31A226KAHNNNE (25 V)', 'LCSC Part': 'C12891'},
@@ -43,8 +44,8 @@ PIEZAS = {
     'C9': {'LCSC Part': 'C14663'},
     'D1': {'LCSC Part': 'C81598'},
     'D2': {'LCSC Part': 'C82046'},
-    'F1': {'MPN': 'Littelfuse 37205000001 (TR5 T500mA 250 V)', 'LCSC Part': 'C142835'},
-    'J1': {'MPN': 'DORABO DB128V-5.08-4P-GN-S (300 V 16 A; equivalente a Phoenix MKDS 1,5/4-5,08)', 'LCSC Part': 'C2915641'},
+    'F1': {'MPN': 'Littelfuse 0443.500DR (NANO2 443, 250 VAC T, 50 A, UL E10480)', 'LCSC Part': 'C315874'},
+    'J1': {'MPN': 'DORABO DB302-5.0-4P-GN-S (M3, 12-20 AWG / 4 mm², cURus 300 V 20 A)', 'LCSC Part': 'C5143708'},
     'J3': {'LCSC Part': 'C160392'},
     'K1': {'MPN': 'Omron G5NB-1A-E-DC5V', 'LCSC Part': 'C48746'},
     'LED1': {'MPN': 'Everlight 19-217/G7C-AN1P2/6T (verde-amarillo, Vf ~2 V)', 'LCSC Part': 'C2986030'},
@@ -424,12 +425,12 @@ def build() -> Sheet:
     # ---------------- Bloque 1: entrada de red y fuente (HV) -------------
     s.box(15, 20, 205, 110, "1. ENTRADA DE RED 120 VAC Y FUENTE AISLADA  —  ALTA TENSIÓN", HV)
     s.text("(!) Todo lo de este recuadro está a potencial de red. Distancia de aislamiento ≥ 6 mm hacia la zona de baja tensión.", 20, 33)
-    s.part("Connector:Screw_Terminal_01x04", "J1", "Bornera L/N/L_OUT/S1", 45, 65,
+    s.part("Connector:Screw_Terminal_01x04", "J1", "Bornera N/L_OUT/L/S1", 45, 65,
            {"1": "N", "2": "L_OUT", "3": "L", "4": "S1"},
-           footprint="TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal",
-           extra={"Nota": "1=N 2=L_OUT (a la carga) 3=L 4=S1 (retorno del interruptor de pared). 300 V / 10 A. Orden fijado por el layout (entradas hacia el borde inferior)"})
+           footprint="plc_esp32_v2:TerminalBlock_DORABO_DB302-5.0-4P_1x04_P5.00mm_Horizontal",
+           extra={"Nota": "1=N 2=L_OUT (a la carga) 3=L 4=S1 (retorno del interruptor de pared). Paso 5,0 mm; entradas de cable hacia el borde inferior. Pelar 6-7 mm, par 0,5 N·m"})
     s.part("Device:Fuse", "F1", "T500mA 250VAC", 80, 65, {"1": "L_F", "2": "L"},
-           footprint="Fuse:Fuseholder_TR5_Littelfuse_No560_No460",
+           footprint="plc_esp32_v2:Fuse_Littelfuse_443_Nano2_250V",
            extra={"MPN": "Littelfuse 37205000411 (TR5 T500mA) (!) verificar"})
     s.part("Device:Varistor", "RV1", "150VAC 07D241K", 105, 65, {"1": "L_F", "2": "N"},
            footprint="Varistor:RV_Disc_D7mm_W3.4mm_P5mm",
@@ -529,7 +530,7 @@ def build() -> Sheet:
            "A5": "CC1", "B5": "CC2", "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DM", "B7": "USB_DM"}
     s.part("plc_esp32_v2:USB4120-03-C", "J2", "USB4120-03-C", 255, 352, usb,
            footprint="plc_esp32_v2:USB_C_Receptacle_GCT_USB4120-03-C_Vertical",
-           extra={"MPN": "GCT USB4120-03-C", "LCSC Part": "C3445864"})
+           extra={"MPN": "GCT USB4120-03-C"})
     s.part("Device:R", "R11", "5k1", 295, 345, {"1": "CC1", "2": "GND"}, footprint=FP_R0603)
     s.part("Device:R", "R12", "5k1", 310, 345, {"1": "CC2", "2": "GND"}, footprint=FP_R0603)
     s.text("R11/R12: 5,1 k a GND en CC1/CC2 (dispositivo USB-C: el cargador entrega VBUS)", 285, 372, size=1.27)

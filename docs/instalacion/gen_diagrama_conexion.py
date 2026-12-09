@@ -85,11 +85,16 @@ def tornillos(im: Image.Image) -> list[tuple[float, float]]:
                         vistos.add(v)
                         pila.append(v)
         if len(comp) > 300:      # mitades de cabeza de tornillo (la ranura las parte en dos)
-            grupos.append((sum(x for x, _ in comp) / len(comp), sum(y for _, y in comp) / len(comp)))
-    # Descarta lo que no está en la fila de tornillos (p. ej., la flecha del pin 1, más abajo)
-    ys = sorted(g[1] for g in grupos)
-    mediana = ys[len(ys) // 2]
-    grupos = sorted(g for g in grupos if abs(g[1] - mediana) < 80)
+            grupos.append((sum(x for x, _ in comp) / len(comp), sum(y for _, y in comp) / len(comp), len(comp)))
+    # Descarta lo que no está en la fila de tornillos (flecha del pin 1, textos blancos de la serigrafía):
+    # la fila va en diagonal, así que se busca la recta que pasa cerca del mayor número de manchas
+    def cerca(g, a, b):
+        (ax, ay), (bx, by) = a[:2], b[:2]
+        n = math.hypot(bx - ax, by - ay) or 1
+        return abs((bx - ax) * (ay - g[1]) - (ax - g[0]) * (by - ay)) / n < 15
+    mejor = max(([g for g in grupos if cerca(g, a, b)] for a in grupos for b in grupos if a is not b),
+                key=len, default=grupos)
+    grupos = sorted(g[:2] for g in mejor)
     if len(grupos) != 8:
         sys.exit(f"Se esperaban 8 mitades de tornillo y se encontraron {len(grupos)}")
     return [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(grupos[0::2], grupos[1::2])]
@@ -139,7 +144,7 @@ def main() -> int:
     d = ImageDraw.Draw(img)
 
     d.text((60, 40), "Conexión del módulo PLC_ESP32 V2 a la luz (120 V)", font=F["titulo"], fill=TINTA)
-    d.text((62, 100), "Modelo 3D de la placa rev. 5 · bornera J1: 1 = N, 2 = L_OUT, 3 = L, 4 = S1",
+    d.text((62, 100), "Modelo 3D de la placa rev. 6 · bornera J1 (rotulada N · LOAD · L · S1): 1 = N, 2 = L_OUT, 3 = L, 4 = S1",
            font=F["sub"], fill=GRIS)
 
     # ---- dispositivos (rótulos donde no pasa ningún cable) ----

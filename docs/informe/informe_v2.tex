@@ -62,8 +62,8 @@
   \vspace{2cm}
   \begin{tabular}{ll}
     \textbf{Autor:}        & Juan Felipe Rodríguez Valencia \\
-    \textbf{Revisión:}     & 0.5 (R15 en la entrada S1 y regla de instalación) \\
-    \textbf{Fecha:}        & 8 de diciembre de 2026 \\
+    \textbf{Revisión:}     & 0.6 (placa de producto, \qtyproduct{50 x 64.5}{\milli\meter}) \\
+    \textbf{Fecha:}        & 9 de diciembre de 2026 \\
     \textbf{Repositorio:}  & \url{https://github.com/jrovz/esp32-smart-switch} \\
     \textbf{Herramientas:} & KiCad 10.0.8, \texttt{kicad-cli}, ngspice 42, ESP-IDF 6.1 \\
   \end{tabular}
@@ -86,7 +86,7 @@ cada componente con su cálculo: protección de entrada, fuente aislada, regulac
 ESP32-C6, etapa de relé y entrada optoacoplada para el interruptor existente. También se definen las
 reglas de aislamiento y de ancho de pista para la PCB y se presenta el esquemático implementado en
 KiCad 10, que pasa el ERC sin violaciones, junto con la PCB de dos capas de
-\qtyproduct{50 x 71.5}{\milli\meter} para caja de interruptor 2$\times$4\,'', con USB-C vertical para
+\qtyproduct{50 x 64.5}{\milli\meter} para caja de interruptor 2$\times$4\,'', con USB-C vertical para
 programar y depurar y cuatro agujeros M3 de fijación, que pasa el DRC con
 reglas propias de aislamiento sin errores ni conexiones pendientes. Los valores marcados con
 \verif{} dependen de hojas de datos o de simulación y deben confirmarse antes de fabricar.
@@ -298,7 +298,10 @@ corriente de entrada es
   \qquad
   I_\mathrm{in,rms} = \frac{P_\mathrm{in}}{V_\mathrm{red}\,\mathrm{FP}} = \frac{\SI{4.29}{\watt}}{\SI{120}{\volt}\times 0{,}5} \approx \SI{71}{\milli\ampere}.
 \end{equation}
-Se elige un fusible \textbf{lento T500mA / \SI{250}{\volt}} en formato subminiatura TR5, que deja un
+Se elige un fusible \textbf{lento T500mA / \SI{250}{\volt}}; desde la rev.~0.6 es el SMD Littelfuse
+0443.500DR (serie NANO2 443, \qtyproduct{10.1 x 3.1}{\milli\meter}, \SI{50}{\ampere} de ruptura a
+\SI{250}{\volt} AC, UL E10480), que sustituye al subminiatura TR5 y libera \qtyproduct{10 x 10}{\milli\meter}
+de la zona de red. Deja un
 margen de $\SI{500}{\milli\ampere}/\SI{71}{\milli\ampere}\approx 7$. La característica lenta tolera la
 corriente de arranque de la fuente, que carga su condensador de entrada. Su \emph{capacidad de ruptura}
 debe compararse con la corriente de cortocircuito disponible en la instalación\verif. Si no alcanza,
@@ -494,7 +497,9 @@ retirar la tapa del interruptor.
 \paragraph{Selección del conector.} La librería de KiCad~10 no incluye ningún receptáculo USB-C
 vertical con modelo 3D, así que se eligió el \pieza{GCT USB4120-03-C}: USB~2.0, 16 contactos, SMT con
 cuatro patas de blindaje pasantes, \SI{6.5}{\milli\meter} de altura y certificado USB-IF (TID 11253).
-Está en stock en LCSC (C3445864). Su símbolo, huella y modelo 3D se obtuvieron de la librería de
+Está en stock en LCSC (C3445864). Desde la rev.~0.6 se compra el YUWENFA PTCFW-H12E-017 (LCSC C54829825),
+con la misma huella, y quedan como segundas fuentes el SHOU HAN TYPE-C 16PLT-H6.5 (C3151748) y el XUNPU
+TYPEC-303-ACP16 (C720628). Su símbolo, huella y modelo 3D se obtuvieron de la librería de
 LCSC/EasyEDA con \texttt{easyeda2kicad} y \textbf{la huella se contrastó con el plano del fabricante}
 (\emph{Recommended PCB Layout}, 28/09/2020). Se corrigieron tres errores de la conversión:
 \begin{itemize}
@@ -832,8 +837,10 @@ $R=\rho L/A=\SI{3.3}{\milli\ohm}$ y disipa \SI{82}{\milli\watt} a \SI{5}{\ampere
 
 \subsection{Dimensiones}
 El objetivo inicial era \qtyproduct{45 x 40}{\milli\meter} (\SI{1800}{\milli\meter\squared}). La PCB
-implementada (sección~\ref{sec:pcb}) mide \qtyproduct{50 x 71.5}{\milli\meter}
-(\SI{3575}{\milli\meter\squared}): un \SI{34}{\percent} menos que la V1 (\SI{5400}{\milli\meter\squared}).
+implementada (sección~\ref{sec:pcb}) mide \qtyproduct{50 x 64.5}{\milli\meter}
+(\SI{3225}{\milli\meter\squared}): un \SI{40}{\percent} menos que la V1 (\SI{5400}{\milli\meter\squared}).
+Hasta la rev.~0.5 medía \qtyproduct{50 x 71.5}{\milli\meter}; la rev.~0.6 recortó \SI{7}{\milli\meter} al
+pasar el fusible a SMD bajo la fuente y subir la bornera junto a ella.
 Una primera versión sin USB ni agujeros llegó a \qtyproduct{50 x 49.5}{\milli\meter}; el USB-C, los
 cuatro agujeros M3 en las esquinas y el espacio para rutear el conector sin aislar su masa añadieron
 \SI{22}{\milli\meter} de largo, que la caja 2$\times$4\,'' admite. El ancho de \SI{50}{\milli\meter} lo
@@ -945,8 +952,8 @@ Las pistas de red no se dejaron al autorruteador: su trazado decide la seguridad
 quiso que cada una fuera recta, con el ancho calculado y revisable a simple vista.
 
 \subsection{Distribución}
-La placa es de dos capas, \qtyproduct{50 x 71.5}{\milli\meter}, FR4 de \SI{1.6}{\milli\meter} y cobre de
-1~oz, pensada para una caja de interruptor rectangular 2$\times$4\,''. Una barrera horizontal la divide:
+La placa es de dos capas, \qtyproduct{50 x 64.5}{\milli\meter} con esquinas de radio \SI{2.5}{\milli\meter}, FR4 de \SI{1.6}{\milli\meter} y cobre de
+1~oz, con máscara negra, serigrafía blanca y acabado ENIG (rev.~0.6), pensada para una caja de interruptor rectangular 2$\times$4\,''. Una barrera horizontal la divide:
 baja tensión (LV) arriba ($y\leq\SI{33}{\milli\meter}$) y red (HV) abajo ($y\geq\SI{39}{\milli\meter}$).
 Solo tres componentes cruzan la barrera, cada uno con aislamiento propio: la HLK-PM01, vertical
 (salidas DC arriba, entradas AC abajo); el relé K1, vertical (bobina arriba, contactos abajo); y el
@@ -959,11 +966,13 @@ el ESP32 quedó centrado en el borde superior y la bornera centrada en el inferi
 quedan libres. Los tornillos quedan a unos \SI{12}{\milli\meter} de la antena.
 
 \begin{itemize}
-  \item \textbf{Zona HV, cara superior:} bornera J1 centrada en el borde inferior con las entradas de
-        cable hacia fuera, portafusibles F1 y varistor RV1 alineados con las entradas AC de PS1, y
-        contactos de K1.
-  \item \textbf{Zona HV, cara inferior:} la cadena R1--R3, bajo la mitad AC de la fuente, R15 entre las
-        pistas que bajan a los pines 1 y 2 de U3 (rev.~0.5), y la derivación de L hacia el fusible.
+  \item \textbf{Zona HV, cara superior:} bornera de tornillo J1 (DORABO DB302, paso \SI{5.0}{\milli\meter},
+        hasta 12~AWG) en el borde inferior, a la derecha de PS1, con las entradas de cable hacia fuera y los
+        rótulos N\,·\,LOAD\,·\,L\,·\,S1 encima; varistor RV1 bajo las entradas AC de PS1; contactos de K1;
+        y, a la derecha, el bloque de advertencia con las características.
+  \item \textbf{Zona HV, cara inferior:} el fusible SMD F1 bajo la fuente, la cadena R1--R3 junto al borde
+        derecho, R15 entre las pistas que bajan a los pines 1 y 2 de U3, el bloque de identificación
+        (modelo, revisión, número de serie y QR) y un aviso bilingüe junto a la bornera.
   \item \textbf{Zona LV:} ESP32-C6 centrado en el borde superior con la antena sobresaliendo
         \SI{5.2}{\milli\meter} (la opción de mejor rendimiento de RF según Espressif); a su izquierda, el
         desacople y el reset; a su derecha, el botón BOOT, el LED, el USB-C con su ESD y sus resistencias
@@ -1085,6 +1094,16 @@ los polígonos reales del cobre da:
   \item \SI{9.9}{\milli\meter} de R15 al cobre de baja tensión más cercano (se exigen \SI{4}{\milli\meter} de aire y \SI{6}{\milli\meter} de fuga);
   \item \SI{0.85}{\milli\meter} entre sus pads (se exigen \SI{0.5}{\milli\meter});
   \item el mínimo entre la red y la baja tensión sigue en \SI{7.5}{\milli\meter}.
+\end{itemize}
+
+\paragraph{Rev.~0.6.} Placa de producto: se volvió a colocar y rutear entera
+(\qtyproduct{50 x 64.5}{\milli\meter}, bornera DB302, fusible SMD, R1--R3 junto al borde derecho). ERC, DRC y paridad
+con el esquemático dan 0 errores. La medición independiente sobre los polígonos del cobre da:
+\begin{itemize}
+  \item \SI{7.2}{\milli\meter} entre la red y la baja tensión en la cara inferior (pad de U3 frente a la pista
+        de +5\,V) y más de \SI{8}{\milli\meter} en la superior;
+  \item \SI{3.6}{\milli\meter} del cobre HV al agujero H4 y \SI{4.9}{\milli\meter} a H3 (regla: \SI{3}{\milli\meter});
+  \item \SI{2.6}{\milli\meter} del cobre HV al borde exterior (R2, antes \SI{3.9}{\milli\meter}).
 \end{itemize}
 
 \subsection{Modelos 3D}
@@ -1272,10 +1291,10 @@ PS1 & 1 & HLK-PM01 & THT & \SI{5}{\volt} / \SI{600}{\milli\ampere} aislada; marg
 K1 & 1 & Omron G5NB-1A-E DC5 & THT & \SI{5}{\ampere}, perfil bajo, bobina de \SI{200}{\milli\watt}. \\
 Q1 & 1 & AO3400A & SOT-23 & Nivel lógico; $V_{DS}=\SI{1.9}{\milli\volt}$ con la bobina. \\
 D1 & 1 & 1N4148W & SOD-123 & Rueda libre para \SI{40}{\milli\ampere}. \\
-F1 & 1 & Fusible TR5 T500mA \SI{250}{\volt} & TR5 & $7\times$ la corriente de entrada; lento. \\
+F1 & 1 & Fusible T500mA \SI{250}{\volt}, Littelfuse 0443.500DR & SMD NANO2 & $7\times$ la corriente de entrada; lento. \\
 RV1 & 1 & Varistor 07D241K (\SI{150}{\volt}) & Disco \SI{7}{\milli\meter} & Recorte adecuado a \SI{120}{\volt}. \\
-J1 & 1 & Bornera de 4 vías, \SI{5.08}{\milli\meter} & DORABO DB128V-5.08-4P (equivale a Phoenix MKDS 1,5) & \SI{300}{\volt}; 1=N, 2=L\_OUT, 3=L, 4=S1. \\
-J2 & 1 & GCT USB4120-03-C (LCSC C3445864) & USB-C vertical, huella propia verificada & USB~2.0 para programar y depurar. \\
+J1 & 1 & Bornera de tornillo M3, 4 vías, \SI{5.0}{\milli\meter} & DORABO DB302-5.0-4P & \SI{300}{\volt} / \SI{20}{\ampere}, 12--20~AWG; 1=N, 2=L\_OUT, 3=L, 4=S1. \\
+J2 & 1 & YUWENFA PTCFW-H12E-017 (LCSC C54829825) & USB-C vertical, huella GCT USB4120-03-C verificada & USB~2.0 para programar y depurar. \\
 U4 & 1 & USBLC6-2SC6 & SOT-23-6 & ESD en D+/D$-$/VBUS. \\
 D2 & 1 & MBR0530 & SOD-123 & Schottky VBUS $\rightarrow$ +5V; evita retroalimentación. \\
 R11, R12 & 2 & \SI{5.1}{\kilo\ohm} & 0603 & CC1/CC2: dispositivo USB-C. \\
@@ -1384,7 +1403,7 @@ D6 & Tensión de red & \SI{120}{\volt} / \SI{60}{\hertz} & Adoptada \\
 D7 & Regulador de 3,3\,V & AP7361C-33E en SOT-223, pestaña a GND & Adoptada \\
 D8 & Desacople del módulo & $2\times\SI{22}{\micro\farad}$ en 1206 (C3, C8) & Adoptada \\
 D9 & Orden de la bornera & 1=N, 2=L\_OUT, 3=L, 4=S1 (fijado por el layout de rev.~0.3) & Adoptada \\
-D10 & Tamaño de la placa & \qtyproduct{50 x 71.5}{\milli\meter} para caja 2$\times$4\,''; dos apiladas en una V2.1 & Adoptada \\
+D10 & Tamaño de la placa & \qtyproduct{50 x 64.5}{\milli\meter} (rev.~0.6) para caja 2$\times$4\,''; dos apiladas en una V2.1 & Adoptada \\
 D11 & Programación & USB-C vertical GCT USB4120-03-C + USBLC6-2SC6 + MBR0530 & Adoptada \\
 D12 & Fijación & 4 agujeros M3; $\geq\SI{3}{\milli\meter}$ de cobre HV al agujero & Adoptada \\
 D13 & Tapa e interfaz & Tapa impresa de una pieza con OLED 0,96'', TTP223 y LED, conectada por J3 (JST-SH) con ESD; tapa aislante obligatoria & Adoptada \\
@@ -1399,7 +1418,7 @@ D15 & Fuga del cable de S1 & R15 = \SI{4.7}{\kilo\ohm} en paralelo con los LED d
 % =====================================================================
 \begin{enumerate}
   \item Validar los valores marcados con \verif{} contra las hojas de datos, en particular la curva CTR--$I_F$ del LTV-814 que usa la simulación de S1.
-  \item Revisión manual de la PCB en KiCad (estética de la serigrafía, optimización de pistas del autorruteador) y pedido del prototipo.
+  \item Revisión manual de la PCB en KiCad (\emph{teardrops}, optimización de pistas del autorruteador) y pedido del prototipo con máscara negra, ENIG y ``Remove Mark''.
   \item Probar el firmware ESP-IDF (que ya arranca en QEMU sin red) en una placa de desarrollo ESP32-C6 con la OLED y el TTP223, y su conexión con la estación central.
   \item Imprimir la tapa, medir el ajuste real de los módulos (las dimensiones de la OLED varían entre fabricantes) y ajustar \nolinkurl{gen_tapa.py}.
   \item Fase 2 de la tapa: una placa propia con TTP223, pad de cobre, LED y conector, en lugar de los módulos sueltos.
@@ -1453,7 +1472,7 @@ Resto & --- & --- & Sin conectar (marcados en el esquemático). \\
   \item Freerouting 2.5.0 (Java 25) para el autorruteo de la baja tensión.
   \item Tapa: \nolinkurl{hardware/tapa/gen_tapa.py} (Blender 4.0, geometría por script con booleanas exactas) genera los STL; \nolinkurl{docs/animacion/encaje_caja.py} monta PCB, cable y tapa en la caja y renderiza la animación.
   \item Servidor MCP de KiCad (Seeed Studio) para analizar el diseño de forma asistida.
-  \item Especificación de origen: \texttt{docs/especificacion\_tecnica.md} (rev.~5).
+  \item Especificación de origen: \texttt{docs/especificacion\_tecnica.md} (rev.~6).
   \item Simulaciones: ngspice 42 para la entrada S1 (\nolinkurl{tools/spice/}) y QEMU de Espressif para el firmware (\nolinkurl{tools/qemu/}).
 \end{itemize}
 

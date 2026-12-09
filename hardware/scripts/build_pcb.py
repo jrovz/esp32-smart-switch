@@ -28,7 +28,8 @@ BOARD_FILE = PROJ / "plc_esp32_v2.kicad_pcb"
 LIBROOT = Path(os.environ.get("KICAD_LIB_ROOT") or glob.glob("/tmp/.mount_kicad*/share/kicad")[0])
 
 OX, OY = 50.0, 50.0          # desplazamiento de la placa en la hoja
-W, H = 50.0, 71.5            # caja 2x4": ancho limitado a ~50 mm, se crece a lo largo
+W, H = 50.0, 64.5            # caja 2x4": ancho limitado a ~50 mm (rev. 6: 71,5 -> 64,5 mm de largo)
+R_CORNER = 2.5              # rev. 6: esquinas redondeadas del contorno
 YL = 33.0                    # el cobre LV queda por encima de esta y
 YH = 39.0                    # el cobre HV queda por debajo de esta y (6 mm de barrera)
 SLOTS = [(24.6, 35.5, 31.6, 36.5),   # ranura bajo K1, entre bobina y contactos (x0, y0, x1, y1)
@@ -41,15 +42,15 @@ PLACE = {
     "H1": (3.5, 3.5, 0, "F"), "H2": (W - 3.5, 3.5, 0, "F"),
     "H3": (3.5, H - 3.5, 0, "F"), "H4": (W - 3.5, H - 3.5, 0, "F"),
     # --- alta tensión (abajo), cara superior ---
-    "J1":  (20.4, 66.00, 0, "F"),      # 1=N 2=L_OUT 3=L 4=S1; entradas de cable hacia el borde inferior
-    "F1":  (9.5, 65.50, 0, "F"),       # pin1 L_F, pin2 L
+    "J1":  (25.0, 60.00, 0, "F"),      # rev. 6: DB302 (paso 5,0). 1=N 2=L_OUT 3=L 4=S1; cuerpo enrasado con el borde inferior, fuera de PS1 para que se lean los rótulos
     "RV1": (9.5, 56.80, 0, "F"),       # pin1 L_F, pin2 N
     "PS1": (9.5, 51.00, 90, "F"),      # entradas AC abajo (HV), salidas DC arriba (LV)
     "K1":  (30.5, 30.50, 270, "F"),    # bobina arriba (LV), contactos abajo (HV)
     # --- alta tensión, cara inferior ---
-    "R1":  (40.0, 58.00, 90, "B"),
-    "R2":  (40.0, 52.60, 90, "B"),
-    "R3":  (40.0, 47.20, 90, "B"),
+    "F1":  (16.0, 46.50, 0, "B"),     # rev. 6: fusible SMD 443 bajo PS1; pad 1 (L_F) a la izquierda, pad 2 (L) a la derecha
+    "R1":  (46.5, 53.60, 90, "B"),     # rev. 6: cadena de S1 junto al borde derecho (J1 ocupa x 23-43)
+    "R2":  (46.5, 48.20, 90, "B"),
+    "R3":  (46.5, 42.80, 90, "B"),
     "R15": (38.0, 42.90, 180, "B"),    # rev. 5: en paralelo con los LED de U3 (OPTO_A-N), entre sus dos pistas
     # --- cruza la barrera (cara inferior, sobre la ranura) ---
     "U3":  (38.0, 36.00, 90, "B"),
@@ -179,11 +180,13 @@ def read_netlist(path):
 # --------------------------------------------------------------------------
 # etapa 1: colocación
 # --------------------------------------------------------------------------
-def add_edge_rect(board, x0, y0, x1, y1, width=0.1):
+def add_edge_rect(board, x0, y0, x1, y1, width=0.1, radius=0.0):
     s = pcbnew.PCB_SHAPE(board)
     s.SetShape(pcbnew.SHAPE_T_RECT)
     s.SetStart(pt(x0, y0))
     s.SetEnd(pt(x1, y1))
+    if radius:
+        s.SetCornerRadius(mm(radius))
     s.SetLayer(pcbnew.Edge_Cuts)
     s.SetWidth(mm(width))
     board.Add(s)
@@ -251,7 +254,7 @@ def stage_place(netlist):
                 pad.SetNet(netobj[n])
 
     # contorno y ranura de aislamiento
-    add_edge_rect(board, 0, 0, W, H)
+    add_edge_rect(board, 0, 0, W, H, radius=R_CORNER)
     for x0, y0, x1, y1 in SLOTS:                         # ranuras de aislamiento sobre la barrera
         add_edge_rect(board, x0, y0, x1, y1)
 
@@ -331,25 +334,88 @@ def add_line(board, x0, y0, x1, y1, layer=pcbnew.F_SilkS, width=0.15):
     board.Add(s)
 
 
+QR_DATA = "PLC-ESP32 V2 rev6"     # rev. 6: contenido del QR del bloque de identificación (cara inferior)
+REV_TXT = "rev. 6 · 12/26"
+
+
+def add_rect(board, x0, y0, x1, y1, layer, width=0.15, filled=False):
+    s = pcbnew.PCB_SHAPE(board)
+    s.SetShape(pcbnew.SHAPE_T_RECT)
+    s.SetStart(pt(x0, y0))
+    s.SetEnd(pt(x1, y1))
+    s.SetLayer(layer)
+    s.SetWidth(mm(0 if filled else width))
+    s.SetFilled(filled)
+    board.Add(s)
+
+
+def add_qr(board, data, x0, y0, size=7.5, bottom=True):
+    """QR nativo de KiCad 10 (PCB_BARCODE). Se crea en F.SilkS y se voltea a la cara inferior,
+    así queda espejado y se lee mirando esa cara. Devuelve el lado en mm."""
+    q = pcbnew.PCB_BARCODE(board)
+    q.SetKind(pcbnew.BARCODE_T_QR_CODE)
+    q.SetErrorCorrection(pcbnew.BARCODE_ECC_T_M)
+    q.SetText(data)
+    q.SetShowText(False)
+    q.SetLayer(pcbnew.F_SilkS)
+    q.SetWidth(mm(size))
+    q.SetHeight(mm(size))
+    q.SetPosition(pt(x0 + size / 2, y0 + size / 2))
+    q.AssembleBarcode()
+    if bottom:
+        q.Flip(q.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
+    board.Add(q)
+    return size
+
+
+def shock_symbol(board, cx, ytop, side=4.6, layer=pcbnew.F_SilkS):
+    """Triángulo de advertencia con rayo (riesgo eléctrico, tipo ISO 7010 W012)."""
+    h = side * 0.866
+    a, b, c = (cx, ytop), (cx - side / 2, ytop + h), (cx + side / 2, ytop + h)
+    for p0, p1 in ((a, b), (b, c), (c, a)):
+        add_line(board, *p0, *p1, layer, 0.25)
+    bolt = [(cx + 0.35, ytop + 1.25), (cx - 0.45, ytop + 2.55), (cx + 0.35, ytop + 2.55), (cx - 0.35, ytop + 3.65)]
+    for p0, p1 in zip(bolt, bolt[1:]):
+        add_line(board, *p0, *p1, layer, 0.22)
+    add_line(board, cx - 0.35, ytop + 3.65, cx - 0.35, ytop + 3.15, layer, 0.22)   # punta de flecha
+    add_line(board, cx - 0.35, ytop + 3.65, cx + 0.05, ytop + 3.3, layer, 0.22)
+
+
 def silkscreen(board):
     for fp in board.GetFootprints():
         ref = fp.Reference()
-        ref.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+        ref.SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))     # rev. 6: textos propios 1 mm / 0,15; referencias como rev. 5 (con más no caben)
         ref.SetTextThickness(mm(0.12))
         fp.Value().SetVisible(False)
-    # rótulos de la bornera (encima de J1; los cables entran por el borde inferior)
-    for x, name in [(20.4, "N"), (25.48, "LOUT"), (30.56, "L"), (35.64, "S1")]:
-        add_text(board, name, x, 59.3, 0.9, bold=True)
+    # rótulos de la bornera J1 (encima de cada borne; los cables entran por el borde inferior)
+    j1 = next(f for f in board.GetFootprints() if f.GetReference() == "J1")
+    x1 = unpt(j1.GetPosition())[0]
+    for i, name in enumerate(["N", "LOAD", "L", "S1"]):
+        add_text(board, name, x1 + 5.0 * i, 54.3, 1.2, bold=True)
     # barrera de aislamiento horizontal (fuera de las ranuras y del cuerpo de PS1)
     yb = (YL + YH) / 2
-    for x0, x1, layers in [(0.6, 23.8, (pcbnew.B_SilkS,)), (32.8, 34.2, (pcbnew.F_SilkS, pcbnew.B_SilkS)),
-                           (41.8, W - 0.6, (pcbnew.F_SilkS, pcbnew.B_SilkS))]:
+    for x0, x1_, layers in [(0.6, 23.8, (pcbnew.B_SilkS,)), (32.8, 34.2, (pcbnew.F_SilkS, pcbnew.B_SilkS)),
+                            (41.8, W - 0.6, (pcbnew.F_SilkS, pcbnew.B_SilkS))]:
         for ly in layers:
-            add_line(board, x0, yb, x1, yb, ly)
-    add_text(board, "! 120 VAC", 41.0, 50.0, 1.0, bold=True)
-    add_text(board, "! 120 VAC", 25.0, 57.5, 1.0, layer=pcbnew.B_SilkS, bold=True)
-    add_text(board, "PLC_ESP32 V2", 40.0, 9.4, 0.9, layer=pcbnew.B_SilkS, bold=True)
-    add_text(board, "rev 0.5", 40.0, 10.9, 0.8, layer=pcbnew.B_SilkS)
+            add_line(board, x0, yb, x1_, yb, ly)
+    # bloque de advertencia y características (cara superior, zona de red libre a la derecha de L)
+    cx = 43.6
+    shock_symbol(board, cx, 37.3)
+    for txt, y, size, bold in [("PELIGRO", 42.7, 1.0, True), ("DANGER", 44.2, 1.0, True),
+                               ("120 V~ 60 Hz", 46.1, 1.0, False), ("5 A máx.", 47.6, 1.0, False),
+                               ("SOLO Cu", 49.1, 1.0, False), ("12-14 AWG", 50.6, 1.0, False),
+                               ("pelar 6-7 mm", 52.1, 1.0, False)]:
+        add_text(board, txt, cx, y, size, bold=bold)
+    # cara inferior: aviso bilingüe junto a la bornera
+    add_text(board, "PELIGRO 120 V~", 14.5, 61.0, 1.0, layer=pcbnew.B_SilkS, bold=True)
+    add_text(board, "DANGER  MAINS", 14.5, 62.7, 1.0, layer=pcbnew.B_SilkS, bold=True)
+    # cara inferior: bloque de identificación (modelo, revisión, n.º de serie a mano, QR)
+    q = add_qr(board, QR_DATA, 1.6, 37.2)
+    tx = 1.6 + q + 7.2                                  # centro de los textos, a la derecha del QR
+    add_text(board, "PLC-ESP32 V2", tx, 37.9, 1.0, layer=pcbnew.B_SilkS, bold=True)
+    add_text(board, REV_TXT, tx, 39.6, 1.0, layer=pcbnew.B_SilkS)
+    add_text(board, "S/N", 1.6 + q + 2.4, 42.2, 1.0, layer=pcbnew.B_SilkS)
+    add_rect(board, 1.6 + q + 4.2, 41.3, 23.4, 43.1, pcbnew.B_SilkS)
 
 
 def _bbox_mm(item):
@@ -394,6 +460,9 @@ def place_refs(board):
         layer = ref.GetLayer()
         if fp.GetReference() == "U1":            # bajo el módulo está J3 (rev. 4): referencia a su izquierda
             ref.SetPosition(pcbnew.VECTOR2I(mm(OX + 19.3), mm(OY + 13.4)))
+        if fp.GetReference() == "J1":            # rev. 6: sobre J1 van los rótulos N/LOAD/L/S1
+            ref.SetLayer(pcbnew.F_Fab)
+            continue
         if fp.GetReference() in big:
             texts[layer].append(_bbox_mm(ref))
             continue
@@ -421,14 +490,42 @@ def place_refs(board):
     return moved_to_fab
 
 
+STACKUP = """\t\t(stackup
+\t\t\t(layer "F.SilkS" (type "Top Silk Screen") (color "White"))
+\t\t\t(layer "F.Paste" (type "Top Solder Paste"))
+\t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Black") (thickness 0.01))
+\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Black") (thickness 0.01))
+\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))
+\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen") (color "White"))
+\t\t\t(copper_finish "ENIG")
+\t\t\t(dielectric_constraints no)
+\t\t)
+"""
+
+
+def set_stackup():
+    """rev. 6: máscara negra, serigrafía blanca y acabado ENIG en el stackup (la API SWIG no lo expone)."""
+    s = BOARD_FILE.read_text(encoding="utf-8")
+    if "(stackup" not in s:
+        s = s.replace("\t(setup\n", "\t(setup\n" + STACKUP, 1)
+        BOARD_FILE.write_text(s, encoding="utf-8")
+
+
 def stage_silk():
     board = pcbnew.LoadBoard(str(BOARD_FILE))
     for d in list(board.GetDrawings()):
-        if d.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+        if d.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS) or d.GetClass() == "PCB_BARCODE":
             board.Delete(d)
+    # tras board.Delete() la iteración SWIG de huellas deja de ser fiable: guardar y recargar
+    pcbnew.SaveBoard(str(BOARD_FILE), board)
+    board = pcbnew.LoadBoard(str(BOARD_FILE))
     silkscreen(board)
     fab = place_refs(board)
     pcbnew.SaveBoard(str(BOARD_FILE), board)
+    set_stackup()
     print("Referencias en capa Fab (sin hueco en serigrafía):", fab)
 
 
@@ -457,17 +554,20 @@ def pad_xy(board, ref, num):
 
 HV_ROUTES = [
     # (red, [(ref, pad) | (x, y)], ancho, capa)
-    ("/L_OUT", [("J1", "2"), ("K1", "14")], 3.0, "F"),
-    ("/L", [("J1", "3"), (31.0, 63.00), (31.0, 42.00), ("K1", "13")], 3.0, "F"),
-    ("/L", [("J1", "3"), (30.56, 62.00), (14.58, 62.00), ("F1", "2")], 1.0, "B"),   # derivación al fusible (~71 mA)
-    ("/L_F", [("F1", "1"), ("RV1", "1"), ("PS1", "1")], 0.8, "F"),
+    # rev. 6: J1 (DB302, paso 5,0) en y = 60 a la derecha de PS1; F1 SMD bajo PS1 (cara inferior);
+    # cadena R1-R3 de S1 junto al borde derecho
+    ("/L_OUT", [("J1", "2"), (30.00, 55.00), ("K1", "14")], 3.0, "F"),   # sube recto: lejos del pad N de J1
+    ("/L", [("J1", "3"), (35.50, 58.50), (35.50, 42.00), ("K1", "13")], 3.0, "F"),
+    ("/L", [("K1", "13"), (23.40, 44.40), ("F1", "2")], 1.0, "B"),          # derivación al fusible (~71 mA)
+    ("/L_F", [("RV1", "1"), ("PS1", "1")], 0.8, "F"),
+    ("/L_F", [("F1", "1"), (9.50, 48.30), ("PS1", "1")], 0.8, "B"),
     ("/N", [("J1", "1"), ("RV1", "2"), ("PS1", "2")], 0.8, "F"),
     ("/N", [("RV1", "2"), (22.0, 53.50), (30.0, 53.50), (36.73, 46.80), ("U3", "2")], 0.8, "B"),
-    ("/S1", [("J1", "4"), (40.0, 61.60), ("R1", "1")], 0.5, "B"),
+    ("/S1", [("J1", "4"), (40.00, 57.00), ("R1", "1")], 0.5, "B"),   # lejos de H4
     ("/S1_A", [("R1", "2"), ("R2", "1")], 0.5, "B"),
     ("/S1_B", [("R2", "2"), ("R3", "1")], 0.5, "B"),
-    ("/OPTO_A", [("R3", "2"), (39.27, 44.00), ("U3", "1")], 0.5, "B"),
-    ("/OPTO_A", [("R15", "1"), (39.27, 42.90)], 0.5, "B"),     # rev. 5: R15 a la pista de U3.1
+    ("/OPTO_A", [("R3", "2"), (44.00, 42.90), ("R15", "1")], 0.5, "B"),
+    ("/OPTO_A", [("U3", "1"), (39.27, 42.90)], 0.5, "B"),
     ("/N", [("R15", "2"), (36.73, 42.90)], 0.5, "B"),          # rev. 5: R15 a la pista de U3.2
 ]
 

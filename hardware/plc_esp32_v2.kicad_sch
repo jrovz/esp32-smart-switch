@@ -6858,7 +6858,7 @@
 				)
 			)
 		)
-		(property "Value" "Bornera L/N/L_OUT/S1"
+		(property "Value" "Bornera N/L_OUT/L/S1"
 			(at 45.72 73.66 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6868,7 +6868,7 @@
 				)
 			)
 		)
-		(property "Footprint" "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal"
+		(property "Footprint" "plc_esp32_v2:TerminalBlock_DORABO_DB302-5.0-4P_1x04_P5.00mm_Horizontal"
 			(at 45.72 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -6923,7 +6923,7 @@
 				)
 			)
 		)
-		(property "Nota" "1=N 2=L_OUT (a la carga) 3=L 4=S1 (retorno del interruptor de pared). 300 V / 10 A. Orden fijado por el layout (entradas hacia el borde inferior)"
+		(property "Nota" "1=N 2=L_OUT (a la carga) 3=L 4=S1 (retorno del interruptor de pared). Paso 5,0 mm; entradas de cable hacia el borde inferior. Pelar 6-7 mm, par 0,5 N·m"
 			(at 45.72 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -6934,7 +6934,7 @@
 				)
 			)
 		)
-		(property "MPN" "DORABO DB128V-5.08-4P-GN-S (300 V 16 A; equivalente a Phoenix MKDS 1,5/4-5,08)"
+		(property "MPN" "DORABO DB302-5.0-4P-GN-S (M3, 12-20 AWG / 4 mm², cURus 300 V 20 A)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6944,7 +6944,7 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C2915641"
+		(property "LCSC Part" "C5143708"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7090,7 +7090,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Fuse:Fuseholder_TR5_Littelfuse_No560_No460"
+		(property "Footprint" "plc_esp32_v2:Fuse_Littelfuse_443_Nano2_250V"
 			(at 76.962 66.04 90)
 			(hide yes)
 			(show_name no)
@@ -7145,7 +7145,7 @@
 				)
 			)
 		)
-		(property "MPN" "Littelfuse 37205000001 (TR5 T500mA 250 V)"
+		(property "MPN" "Littelfuse 0443.500DR (NANO2 443, 250 VAC T, 50 A, UL E10480)"
 			(at 78.74 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -7156,7 +7156,7 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C142835"
+		(property "LCSC Part" "C315874"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -16750,7 +16750,7 @@
 				)
 			)
 		)
-		(property "MPN" "GCT USB4120-03-C"
+		(property "MPN" "YUWENFA PTCFW-H12E-017 (2.ª fuente: SHOU HAN TYPE-C 16PLT-H6.5 C3151748, XUNPU TYPEC-303-ACP16 C720628); misma huella que GCT USB4120-03-C"
 			(at 254 378.46 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -16760,7 +16760,7 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C3445864"
+		(property "LCSC Part" "C54829825"
 			(at 254 381 0)
 			(show_name no)
 			(do_not_autoplace no)

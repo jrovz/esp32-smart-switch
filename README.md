@@ -35,8 +35,9 @@ Una pantalla OLED en la tapa muestra el estado de la luz. Es la versión 2 (PLC_
 |---|---|
 | Alimentación | 120 VAC ±10 % (108–132 V), 60 Hz. **Necesita neutro** en la caja |
 | Carga máxima | 5 A resistiva a 120 VAC. Menos con LED o cargas capacitivas, por la corriente de arranque |
-| PCB | 2 capas, **50 × 71,5 mm**, 4 agujeros M3 en las esquinas |
-| Aislamiento red ↔ baja tensión | ≥ 6 mm de fuga y ≥ 4 mm de aire, con ranuras en la barrera. **Medido: 7,5 mm** |
+| PCB | 2 capas, **50 × 64,5 mm** con esquinas redondeadas, 4 agujeros M3 en las esquinas. Máscara negra y acabado ENIG |
+| Aislamiento red ↔ baja tensión | ≥ 6 mm de fuga y ≥ 4 mm de aire, con ranuras en la barrera. **Medido: 7,2 mm** |
+| Bornera | Tornillo M3 DORABO DB302 (paso 5,0 mm): cable de 12–14 AWG de cobre, pelado de 6–7 mm, apriete de 0,5 N·m |
 | Consumo (estimado) | ≈ 1,1 W con WiFi, relé y pantalla encendidos. Objetivo en reposo: < 0,5 W (⚠ medir) |
 | Microcontrolador | ESP32-C6-MINI-1 (4 MB), antena PCB que sobresale del borde |
 | Caja | Handy box de 2×4" (interior 98,4 × 50,8 × 46 mm) con tapa impresa en 3D |
@@ -59,17 +60,18 @@ flowchart LR
 
 ### Hardware: bloques y decisiones
 
-- **Entrada de red:** el fusible lento de T500mA va antes del varistor de 150 VAC, que recorta los picos. La fuente aislada **HLK-PM01** (5 V, 600 mA) separa la red de la baja tensión. El pico de consumo es de ~413 mA, así que queda un 31 % de margen.
+- **Entrada de red:** bornera de tornillo **DORABO DB302-5.0-4P** (cURus 300 V / 20 A, hasta 12 AWG / 4 mm²). El fusible lento SMD **Littelfuse 0443.500DR** (T500mA, 250 VAC, 50 A de corte) va antes del varistor de 150 VAC, que recorta los picos. La fuente aislada **HLK-PM01** (5 V, 600 mA) separa la red de la baja tensión. El pico de consumo es de ~413 mA, así que queda un 31 % de margen.
 - **Salida de relé:** Omron G5NB-1A-E de 5 V, con su bobina conmutada por un MOSFET AO3400A de nivel lógico y un diodo de rueda libre. La resistencia de compuerta mantiene el relé apagado mientras el ESP32 arranca.
 - **Entrada S1:** el interruptor de pared lleva la fase a S1. Tres resistencias de 39 kΩ en 1206 (reparten tensión y potencia) alimentan el optoacoplador **LTV-814S** de entrada AC. Es la versión SMD estándar (opción S, código de pedido `LTV-814S-TA1-A`, LCSC C108051, rango A); su huella deja 8 mm entre los pads de los dos lados y va montada sobre la ranura de la barrera.
 - **3,3 V:** LDO **AP7361C-33E** en SOT-223, con la pestaña al plano de GND para disipar. Lleva 2 × 22 µF junto al módulo para absorber los picos de RF (~350 mA).
-- **USB-C:** GCT USB4120-03-C vertical, con resistencias de 5,1 kΩ en CC, ESD USBLC6-2SC6 y un diodo MBR0530. El diodo permite programar sin red y evita que la fuente alimente al PC.
+- **USB-C:** vertical de 16 contactos, huella del GCT USB4120-03-C. Se compra el YUWENFA PTCFW-H12E-017 (LCSC C54829825), con dos segundas fuentes en la BOM; con resistencias de 5,1 kΩ en CC, ESD USBLC6-2SC6 y un diodo MBR0530. El diodo permite programar sin red y evita que la fuente alimente al PC.
 - **Interfaz de tapa (J3):** JST-SH de 6 vías (3V3, GND, SDA, SCL, BTN y LED) con supresor ESDA6V1-5SC6 en todas las líneas. El I²C va a **100 kHz**: la capacidad del supresor (hasta 100 pF) da un tiempo de subida de unos 490 ns, por encima de los 300 ns que admite el modo rápido.
 
 ### PCB
 
 ![Vista 3D de la PCB](docs/informe/figuras/pcb_v2_3d.png)
 
+- **Acabado de producto (rev. 6):** máscara negra, serigrafía blanca y ENIG; en el pedido a JLCPCB, elegir "Remove Mark" para que no imprima su número de pedido. La serigrafía rotula la bornera (N · LOAD · L · S1) e incluye un bloque de advertencia con las características, un aviso bilingüe y un bloque de identificación con QR y casilla de número de serie.
 - **Distribución:** la red queda en la mitad inferior y la baja tensión en la superior, separadas por una **barrera horizontal de 6 mm con ranuras**. Las reglas de aislamiento están en [`plc_esp32_v2.kicad_dru`](hardware/plc_esp32_v2.kicad_dru), con clases de red HV_LOAD, HV_PWR, HV_SIG y PWR_LV.
 - **Pistas de potencia:** la ruta de carga mide 3,0 mm de ancho; IPC-2221 pide 2,77 mm para 5 A con 10 °C de subida. Hay planos de GND con cosido en ambas caras.
 - **Diseño reproducible por script** (KiCad 10 + API `pcbnew`):
@@ -137,8 +139,8 @@ esp32-smart-switch/
 ├── tools/                       simulaciones: QEMU (qemu/), ngspice de la entrada S1 (spice/) y simulador de la central
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
-    ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 29 páginas, rev. 5)
-    ├── auditoria_pcb.md             auditoría de la PCB (rev. 5)
+    ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, rev. 6)
+    ├── auditoria_pcb.md             auditoría de la PCB (rev. 6)
     ├── instalacion/                 diagrama de conexión a la luz y su generador
     └── animacion/                   script de Blender, video e imagen del montaje
 ```
@@ -212,7 +214,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 
 ## Instalación eléctrica
 
-Bornera J1, de izquierda a derecha: **1 = N**, **2 = L_OUT** (a la luz), **3 = L** (fase), **4 = S1** (retorno del interruptor de pared).
+Bornera J1, de izquierda a derecha y rotulada en la placa: **N**, **LOAD** (a la luz), **L** (fase), **S1** (retorno del interruptor de pared). Cable de cobre de 12–14 AWG, pelado de 6–7 mm, tornillo apretado a 0,5 N·m.
 
 ![Conexión del módulo a la luz](docs/instalacion/conexion_luz.png)
 
@@ -246,6 +248,7 @@ Para que la entrada S1 lea bien el interruptor de pared hay que cumplir estas re
 - [x] Especificación, cálculos y registro de decisiones
 - [x] Esquemático y PCB (rev. 4) con ERC y DRC limpios, y auditoría
 - [x] Rev. 5: R15 (4,7 kΩ) en la entrada S1 contra la fuga capacitiva de cables largos; ERC y DRC sin errores nuevos; Gerbers, BOM y posiciones regenerados
+- [x] Rev. 6 (producto): placa de 50 × 64,5 mm con esquinas redondeadas, bornera DB302 de 12 AWG, fusible SMD, USB-C con segunda fuente, máscara negra + ENIG y serigrafía de producto; ERC, DRC y paridad a 0; aislamiento medido 7,2 mm
 - [x] Tapa imprimible y animación del montaje
 - [x] Firmware propio ESP-IDF: relé, S1, botón de la tapa, OLED y NVS (compila; tests de lógica en el PC)
 - [x] Red: WiFi con red de configuración, conexión MQTT con la central, órdenes y alta con confirmación física (compila; tests en el PC; **sin probar en placa**)
@@ -260,7 +263,7 @@ Para que la entrada S1 lea bien el interruptor de pared hay que cumplir estas re
 
 - 📄 [Informe técnico (PDF)](docs/informe/informe_v2.pdf): cálculos de cada bloque, elección de componentes, diseño de la PCB, BOM justificada y plan de verificación.
 - 📋 [Especificación técnica](docs/especificacion_tecnica.md)
-- 🔍 [Auditoría de la PCB rev. 5](docs/auditoria_pcb.md)
+- 🔍 [Auditoría de la PCB rev. 6](docs/auditoria_pcb.md)
 - 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU, ngspice (entrada S1) y simulador de la central
 - 🗺️ [Esquemático (PDF)](docs/informe/figuras/esquematico_v2.pdf)
 
