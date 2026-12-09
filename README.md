@@ -139,6 +139,7 @@ esp32-smart-switch/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 29 páginas, rev. 5)
     ├── auditoria_pcb.md             auditoría de la PCB (rev. 5)
+    ├── instalacion/                 diagrama de conexión a la luz y su generador
     └── animacion/                   script de Blender, video e imagen del montaje
 ```
 
@@ -212,6 +213,10 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 ## Instalación eléctrica
 
 Bornera J1, de izquierda a derecha: **1 = N**, **2 = L_OUT** (a la luz), **3 = L** (fase), **4 = S1** (retorno del interruptor de pared).
+
+![Conexión del módulo a la luz](docs/instalacion/conexion_luz.png)
+
+*La imagen se regenera desde el modelo 3D de la placa con `python3 docs/instalacion/gen_diagrama_conexion.py`.*
 
 Para que la entrada S1 lea bien el interruptor de pared hay que cumplir estas reglas. Están comprobadas en la [simulación de la entrada S1](tools/spice/resultados/resultados.md):
 
