@@ -10,7 +10,7 @@
 - **F1:** fusible SMD **Littelfuse 0443.500DR** (NANO2 443, 250 VAC, T500mA, 50 A de corte, UL E10480; LCSC C315874) en la cara inferior, bajo PS1. Sustituye al TR5 de 10 × 10 mm.
 - **J2:** misma huella; el MPN pasa a YUWENFA PTCFW-H12E-017 (LCSC C54829825), con dos segundas fuentes.
 - **R1–R3** se mueven junto al borde derecho; **todas las pistas de red** se trazaron de nuevo y la baja tensión se volvió a autorrutear.
-- **Acabado:** máscara negra, serigrafía blanca y ENIG (declarados en el stackup y en el `.gbrjob`). Serigrafía nueva: rótulos N / LOAD / L / S1, bloque de advertencia con símbolo de riesgo eléctrico y características, aviso bilingüe en la cara inferior y bloque de identificación con QR.
+- **Acabado:** máscara negra, serigrafía blanca y ENIG (declarados en el stackup y en el `.gbrjob`). Serigrafía nueva: rótulos N / LOAD / L / S1, bloque de advertencia con símbolo de riesgo eléctrico y características, aviso bilingüe en la cara inferior, bloque de identificación con QR y autoría ("Diseño: Ing. Juan Rodríguez") en la zona de baja tensión de la cara inferior.
 
 **Qué cambió en la rev. 5:** solo se añade **R15** (4,7 kΩ, 0603). Va en la cara inferior, en paralelo con los LED del optoacoplador U3 (pines 1 y 2, redes `OPTO_A` y `N`). Su función es desviar la fuga capacitiva del cable de S1 (hallazgo A7). Se incorporó con una edición puntual de la placa, sin repetir el autorruteo, así que el resto del cobre no cambia.
 

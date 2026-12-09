@@ -416,6 +416,9 @@ def silkscreen(board):
     add_text(board, REV_TXT, tx, 39.6, 1.0, layer=pcbnew.B_SilkS)
     add_text(board, "S/N", 1.6 + q + 2.4, 42.2, 1.0, layer=pcbnew.B_SilkS)
     add_rect(board, 1.6 + q + 4.2, 41.3, 23.4, 43.1, pcbnew.B_SilkS)
+    # cara inferior, zona LV: autoría del diseño
+    add_text(board, "Diseño:", 40.0, 8.6, 1.0, layer=pcbnew.B_SilkS)
+    add_text(board, "Ing. Juan Rodríguez", 40.0, 10.3, 1.0, layer=pcbnew.B_SilkS, bold=True)
 
 
 def _bbox_mm(item):
