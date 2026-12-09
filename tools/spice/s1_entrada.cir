@@ -1,0 +1,63 @@
+* Entrada S1 de PLC_ESP32 V2 (rev. 5): interruptor de pared -> 3 x 39k -> LTV-814S (+ R15) -> SW_IN (GPIO3)
+*
+* Circuito tal como está en hardware/plc_esp32_v2.kicad_sch:
+*   S1 (J1.4) - R1 - R2 - R3 - U3.1 | U3.2 - N, con R15 (4,7k) entre U3.1 y U3.2 (rev. 5)
+*   U3.4 (colector) = SW_IN: R4 47k a +3V3, C5 1uF a GND, GPIO3 del ESP32-C6. U3.3 (emisor) = GND.
+*
+* La lancha la plantilla con s1_sim.py, que sustituye los parámetros {..} de cada caso.
+* El lado de red y el de baja tensión están aislados: se unen con 1 TOhm solo para que el
+* simulador tenga una referencia de continua.
+
+.param vrms={VRMS}        ; tensión de red eficaz
+.param fase={FASE}        ; fase de la red en el instante t = 0 (grados)
+.param ctr={CTR}          ; CTR del optoacoplador a IF = 1 mA (0.2 = 20 %)
+.param ctrexp={CTREXP}    ; caída del CTR con corriente baja: CTR(IF) = ctr * min(1, IF/1mA)^ctrexp
+.param cwire={CWIRE}      ; capacidad del cable S1 respecto de L (interruptor abierto)
+.param ccap={CCAP}        ; C5 efectiva (1 uF nominal; menos con tolerancia y DC bias)
+.param rb={RB}            ; R15 en paralelo con los LED (4,7k en la rev. 5; 1e12 = no montada, como en la rev. 4)
+.param ton={TON}          ; instante en que se CIERRA el interruptor
+.param toff={TOFF}        ; instante en que se ABRE
+
+* ---- Lado de red (N = nodo 0) ----
+VRED L 0 SIN(0 {vrms*sqrt(2)} 60 0 0 {fase})
+* Interruptor de pared: cerrado entre ton y toff
+VCTL ctl 0 PWL(0 0 {ton} 0 {ton+1u} 1 {toff} 1 {toff+1u} 0)
+SWALL L S1 ctl 0 SWPARED
+.model SWPARED SW(Ron=0.05 Roff=1e12 Vt=0.5 Vh=0.1)
+* Capacidad del cableado: el hilo S1 corre junto a L hasta el interruptor
+CWIRE L S1 {cwire}
+
+* Corriente por la cadena de resistencias (la que las calienta): 0 V en serie
+VIS S1 S1_M 0
+R1 S1_M S1_A 39k
+R2 S1_A S1_B 39k
+R3 S1_B OPTO_A 39k
+* R15 (rev. 5): desvía la corriente de fuga capacitiva del cableado de S1
+RB OPTO_A 0 {rb}
+* Medida de la corriente que pasa realmente por los LED (0 V en serie)
+VIF OPTO_A OPTO_X 0
+* Dos LED IR en antiparalelo (entrada AC del LTV-814): VF ~1,05 V a 1 mA, ~1,2 V a 20 mA
+DLED1 OPTO_X 0 DIR
+DLED2 0 OPTO_X DIR
+.model DIR D(Is=1.7e-15 N=1.5 Rs=2 Cjo=50p)
+
+* ---- Lado de baja tensión ----
+VDD V33 GND 3.3
+R4 V33 SW_IN 47k
+C5 SW_IN GND {ccap} IC=3.3
+* Fototransistor: corriente de colector = CTR(IF) * |IF|, que se satura al acercarse VCE a 0
+* (VCE(sat) ~0,1 V). ICEO (oscuridad) despreciable frente a 70 uA de R4.
+BPT SW_IN GND I = ctr * pow(min(1, abs(i(VIF))/1m + 1e-9), ctrexp) * abs(i(VIF)) * (1 - exp(-max(v(SW_IN,GND),0)/0.04))
+* Aislamiento galvánico: solo una referencia para el simulador
+RISO GND 0 1T
+
+.options method=gear reltol=1e-4
+.tran 20u {TSTOP} 0 50u uic
+
+.control
+run
+* Exporta con paso uniforme: columnas t, v(sw_in), t, i(LED), t, i(R1-R3)
+linearize v(sw_in) vif#branch vis#branch
+wrdata {OUT}.csv v(sw_in) vif#branch vis#branch
+.endc
+.end

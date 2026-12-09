@@ -21,7 +21,7 @@
 "R7,R9,R10","10k","Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder","","","3"
 "R8","1k","Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder","","","1"
 "R11,R12","5k1","Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder","","","2"
-"R13,R14","4k7","Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder","","","2"
+"R13-R15","4k7","Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder","","","3"
 "RV1","150VAC 07D241K","Varistor:RV_Disc_D7mm_W3.4mm_P5mm","","","1"
 "SW1","BOOT","Button_Switch_SMD:SW_SPST_PTS810","","","1"
 "U1","ESP32-C6-MINI-1","RF_Module:ESP32-C6-MINI-1","ESP32-C6-MINI-1-N4","","1"

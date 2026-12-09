@@ -134,7 +134,7 @@ esp32-smart-switch/
 │   ├── fab/                     Gerbers + taladros (zip), BOM y posiciones
 │   └── tapa/                    gen_tapa.py y STL de la tapa
 ├── firmware/                    firmware propio ESP-IDF (main/, test/host/) y legacy_esphome/
-├── tools/                       simulaciones: QEMU (qemu/), simulador de la central y broker de desarrollo
+├── tools/                       simulaciones: QEMU (qemu/), ngspice de la entrada S1 (spice/) y simulador de la central
 └── docs/
     ├── especificacion_tecnica.md    requisitos, cálculos y registro de decisiones (D1–D13)
     ├── informe/informe_v2.pdf       informe técnico completo (LaTeX, 28 páginas)
@@ -209,12 +209,30 @@ $KICAD_PY hardware/scripts/build_pcb.py silk
 blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 ```
 
+## Instalación eléctrica
+
+Bornera J1, de izquierda a derecha: **1 = N**, **2 = L_OUT** (a la luz), **3 = L** (fase), **4 = S1** (retorno del interruptor de pared).
+
+Para que la entrada S1 lea bien el interruptor de pared hay que cumplir estas reglas. Están comprobadas en la [simulación de la entrada S1](tools/spice/resultados/resultados.md):
+
+1. **Recomendado: el módulo va en la misma caja que el interruptor de pared.** Así el hilo de S1 mide centímetros.
+2. **Si el interruptor está en otra caja, el hilo de S1 mide 20 m como máximo** (placas rev. 5, con R15).
+   - En placas rev. 4, sin R15, el máximo es **5 m**.
+   - Más allá, la capacidad entre ese hilo y la fase deja pasar una pequeña corriente que, con el interruptor abierto, puede leerse como "cerrado".
+3. **El interruptor debe ser simple, de un polo, conectado entre L y S1.** No sirven:
+   - **interruptores con piloto luminoso** (neón o LED), ni **electrónicos o reguladores**: con el interruptor abierto dejan pasar una corriente del mismo orden que la de detección, y el módulo lo vería siempre cerrado;
+   - **conmutados de tres vías** conectados a S1.
+4. **El L que alimenta el interruptor sale del mismo circuito (el mismo breaker) que el módulo.**
+   - Al bajar el breaker del módulo, el borne S1 también queda sin tensión.
+   - La corriente de S1 vuelve por el neutro de su propio circuito.
+
 ## Seguridad
 
 - **Red de 120 VAC:** un error puede causar descargas o incendio. Este diseño **no tiene certificación**: es para uso personal y académico. Las pruebas con red se hacen con transformador de aislamiento y lámpara en serie.
 - **Programar siempre con la red desconectada** hasta validar el aislamiento del prototipo.
 - **Tapa:** la tapa impresa es la barrera entre el usuario y la baja tensión, así que debe ser aislante. El PETG y el ASA no son UL94 V-0; para un uso definitivo, usa un material ignífugo.
 - **Neutro:** el módulo necesita neutro en la caja. Muchas instalaciones antiguas solo llevan la fase al interruptor.
+- **Borne S1:** está a tensión de red. Respeta las [reglas de instalación](#instalación-eléctrica): sobre todo, que el interruptor salga del mismo breaker que el módulo, para que al bajarlo no quede nada con tensión.
 - **Red (v1):** el tráfico MQTT va en claro dentro de la LAN y la red de configuración `PLC-xxxxxx` es abierta (se abre con presencia física y se cierra sola a los 10 min). La contraseña WiFi y el token se guardan en NVS sin cifrar. TLS y cifrado de flash quedan para el endurecimiento de producción.
 - **WiFi:** la handy box de acero atenúa la señal. Mide la intensidad de señal (RSSI) con la tapa puesta; si no alcanza, usa una caja plástica o el ESP32-C6-MINI-1U con antena externa.
 
@@ -222,13 +240,14 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 
 - [x] Especificación, cálculos y registro de decisiones
 - [x] Esquemático y PCB (rev. 4) con ERC y DRC limpios, y auditoría
+- [x] Rev. 5: R15 (4,7 kΩ) en la entrada S1 contra la fuga capacitiva de cables largos; ERC y DRC sin errores nuevos; Gerbers, BOM y posiciones regenerados
 - [x] Tapa imprimible y animación del montaje
 - [x] Firmware propio ESP-IDF: relé, S1, botón de la tapa, OLED y NVS (compila; tests de lógica en el PC)
 - [x] Red: WiFi con red de configuración, conexión MQTT con la central, órdenes y alta con confirmación física (compila; tests en el PC; **sin probar en placa**)
 - [x] Firmware arrancado en QEMU (ESP32-C6 emulado, sin red): arranque, NVS, relé, sin OLED, watchdog ([tools/README.md](tools/README.md))
 - [ ] Probar el firmware en una placa de desarrollo ESP32-C6, con `tools/sim_central.py`
 - [ ] Configuración remota, página local, OTA y horarios ([issues](https://github.com/jrovz/esp32-smart-switch/issues))
-- [ ] Simular la entrada S1 en ngspice
+- [x] Simular la entrada S1 en ngspice: detección de 100 a 140 V con margen, potencia al 22 %, y la señal pasada por el antirrebote real ([resultados](tools/spice/resultados/resultados.md))
 - [ ] Fabricar el prototipo y ejecutar el plan de pruebas (térmica, 5 A, rango de 108 a 132 V)
 - [ ] V2.1: medición de energía, conmutación en cruce por cero y Matter
 
@@ -237,7 +256,7 @@ blender -b --python hardware/tapa/gen_tapa.py                   # STL de la tapa
 - 📄 [Informe técnico (PDF)](docs/informe/informe_v2.pdf): cálculos de cada bloque, elección de componentes, diseño de la PCB, BOM justificada y plan de verificación.
 - 📋 [Especificación técnica](docs/especificacion_tecnica.md)
 - 🔍 [Auditoría de la PCB rev. 4](docs/auditoria_pcb_rev4.md)
-- 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU y simulador de la central
+- 🧪 [Simulaciones y herramientas de prueba](tools/README.md): tests en el PC, QEMU, ngspice (entrada S1) y simulador de la central
 - 🗺️ [Esquemático (PDF)](docs/informe/figuras/esquematico_v2.pdf)
 
 ## Licencia

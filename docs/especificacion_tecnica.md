@@ -1,6 +1,6 @@
 # PLC_ESP32 V2: especificación técnica
 
-> **Estado:** rev. 4 (2026-11-30): red de **120 VAC / 60 Hz**; D7–D13 adoptadas (USB-C vertical, agujeros M3 para caja 2×4" y tapa con OLED + botón táctil por J3); esquemático y PCB implementados en `hardware/`, tapa imprimible en `hardware/tapa/`, firmware en `firmware/` (ver `docs/informe/informe_v2.pdf`)
+> **Estado:** rev. 5 (2026-12-07): rev. 4 más **R15** en la entrada S1 (§5.6). Rev. 4 (2026-11-30): red de **120 VAC / 60 Hz**; D7–D13 adoptadas (USB-C vertical, agujeros M3 para caja 2×4" y tapa con OLED + botón táctil por J3); esquemático y PCB implementados en `hardware/`, tapa imprimible en `hardware/tapa/`, firmware en `firmware/` (ver `docs/informe/informe_v2.pdf`)
 > **Alcance:** módulo de domótica de 1 canal, alimentado de la red de **120 VAC / 60 Hz**, para instalar dentro de la caja de un interruptor de pared.
 > **Herramientas:** KiCad 10 (esquemático y PCB), `kicad-cli` (ERC, DRC, render y exportación), ESP-IDF v6.1 (firmware propio; ESPHome solo como referencia histórica).
 
@@ -59,7 +59,7 @@ flowchart LR
   subgraph HV["Zona de alta tensión (red)"]
     L[L] --> F[Fusible T500mA] --> MOV[Varistor 150VAC] --> PSU[AC-DC aislada 5V]
     L --> K1[Contacto del relé] --> LOUT[L_OUT]
-    S1[S1 desde el interruptor] --> RS[3x 39k 1206] --> OPTO_IN[LED del optoacoplador LTV-814S]
+    S1[S1 desde el interruptor] --> RS[3x 39k 1206] --> OPTO_IN[LED del optoacoplador LTV-814S + R15 4k7 en paralelo]
     N[N] --- PSU
     N --- OPTO_IN
   end
@@ -137,7 +137,19 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
   - Se ponen tres en serie para repartir tensión y picos: cada 1206 soporta unos 200 V.
   - Con 3 × 75 kΩ (el valor de la rev. 0, pensado para 230 V), a 120 V solo circularían 0,53 mA, poco margen frente al CTR mínimo del optoacoplador.
 - Lado de baja tensión: pull-up de 47 kΩ a 3V3 y 1 µF a GND, para filtrar el rizado de **120 Hz** (red de 60 Hz rectificada por los LED en antiparalelo). El firmware aplica además un filtro de rebote de 50 ms.
-- **⚠ Se simula con ngspice** a 100 V (peor caso por CTR mínimo, con margen bajo 108 V) y a 140 V (peor caso de disipación con margen sobre 132 V).
+- **R15: 4,7 kΩ 0603 en paralelo con los LED de U3** (pines 1 y 2; rev. 5).
+  - Desvía la corriente de fuga capacitiva del cableado de S1 cuando el interruptor está abierto. Sin ella, con más de unos 5 m de hilo junto a L podía leerse "cerrado".
+  - Disipa menos de 0,3 mW (solo ve la tensión de los LED, ~1 V).
+  - El valor sale de la simulación: más pequeña tolera más cable, pero por debajo de ~3 kΩ rompe la detección.
+- **Regla de instalación** (README, *Instalación eléctrica*):
+  - módulo en la misma caja que el interruptor, o hilo de S1 de 20 m como máximo;
+  - interruptor simple de un polo, sin piloto luminoso ni electrónica;
+  - alimentado desde el mismo breaker que el módulo.
+- **✅ Simulado con ngspice (2026-12-07, rev. 5)**, de 100 a 140 V y con el CTR del LTV-814 entre 20 % y 300 % ([`tools/spice/`](../tools/spice/), [resultados](../tools/spice/resultados/resultados.md)):
+  - Con S1 cerrado, `SW_IN` ≤ 0,37 V en el peor caso (criterio: < 0,8 V).
+  - A 140 V, 55 mW por resistencia (22 % de 0,25 W).
+  - La señal, pasada por el antirrebote real del firmware, alterna una sola vez por maniobra.
+  - Con S1 abierto y hasta 20 m de hilo (2 nF), siempre se lee "abierto", incluso con la cota más pesimista del CTR; el límite está entre 30 y 60 m.
 
 ### 5.7 Interfaz de programación y depuración
 - **J2: USB-C vertical GCT USB4120-03-C** (USB 2.0, 16 contactos, SMT, 6,5 mm de alto; LCSC C3445864) para programar y depurar por el USB-Serial-JTAG nativo del ESP32-C6, sin botones (el USB-JTAG puede reiniciar en modo descarga). Símbolo, huella y 3D obtenidos de LCSC/EasyEDA y **huella corregida contra el plano de GCT** (filas de pads a ±0,865 mm, pegs NPTH Ø0,52 mm, courtyard que incluye el blindaje).
@@ -260,7 +272,7 @@ La configuración ESPHome original, como referencia histórica (`firmware/legacy
 | Etapa | Prueba | Criterio de aceptación |
 |---|---|---|
 | Diseño | ERC y DRC con `kicad-cli`, incluidas las reglas HV/LV | 0 violaciones |
-| Diseño | Simulación ngspice de la entrada S1 a 100 V y 140 V, 60 Hz | SW_IN < 0,8 V con el interruptor cerrado a 100 V; P<sub>R</sub> < 50 % de su potencia nominal a 140 V |
+| Diseño | ✅ Simulación ngspice de la entrada S1 a 100 V y 140 V, 60 Hz (`tools/spice/s1_sim.py`) | SW_IN < 0,8 V con el interruptor cerrado a 100 V; P<sub>R</sub> < 50 % de su potencia nominal a 140 V; con S1 abierto y 20 m de hilo, se lee "abierto". **Resultado (rev. 5): 0,37 V, 22 % y se cumple** |
 | Diseño | Revisión del render 3D y de las distancias | Antena libre y ranura presente |
 | Banco (sin red) | Alimentar con 5 V de laboratorio: arranque, programación por USB, relé y LED | Todo funciona; consumo dentro del presupuesto |
 | Banco (con red) | **Transformador de aislamiento + lámpara en serie**: encendido, conmutación y entrada S1. Si hay un variac, también a 108 V y 132 V | Sin calentamiento anormal; S1 detecta bien en todo el rango de 108 a 132 V |
@@ -271,6 +283,7 @@ La configuración ESPHome original, como referencia histórica (`firmware/legacy
 
 - **Seguridad eléctrica:** el dispositivo no está certificado. Es **para uso personal y aprendizaje**, no para venta. Todo trabajo con red se hace sin tensión o con transformador de aislamiento.
 - **Neutro obligatorio:** muchas cajas de interruptor antiguas no tienen neutro. Una versión sin neutro está fuera del alcance.
+- **Entrada S1 e instalación:** no funciona con interruptores con piloto luminoso o electrónicos (su fuga se lee como "cerrado"). Con el interruptor en otra caja, el hilo de S1 debe medir 20 m como máximo (§5.6).
 - **Cargas LED:** su corriente de arranque puede soldar los contactos del relé. Se puede mitigar con un relé de mayor capacidad de arranque o con conmutación en el cruce por cero (fase futura).
 - **Espacio:** la fuente y el relé dominan el volumen. Si no cabe en 45 × 40 mm, se pasa a dos placas apiladas (§7.3).
 - **Caja:** debe ser de material ignífugo (UL94 V-0). El PLA o PETG impresos en 3D no cumplen esa norma.
@@ -301,6 +314,7 @@ La versión 1 (placa de 2 relés con ESP32 DevKit) queda en el repositorio origi
 6. ✅ Firmware ESPHome inicial (ahora en `firmware/legacy_esphome/`). **2026-12-01: se sustituye por firmware propio en ESP-IDF v6.1** (`firmware/main/`), pendiente de probar en una placa de desarrollo C6.
 6c. ✅ Firmware 0.2.0: WiFi, red de configuración, MQTT y alta con confirmación física (compila; tests en el PC). Pendiente de probar en placa con `tools/sim_central.py`.
 6b. ✅ Rev. 4: interfaz de tapa (J3 + ESD) y tapa imprimible con OLED y botón táctil (D13).
+6d. ✅ Rev. 5 (2026-12-07): R15 de 4,7 kΩ en paralelo con los LED de U3, elegida por simulación (§5.6), y regla de instalación del hilo S1. ERC con 0 violaciones; DRC sin errores nuevos (los 6 avisos documentados de la rev. 4) y sin conexiones pendientes.
 7. Fabricación del prototipo y pruebas de banco (§10).
 8. Revisión V2.1: medición de consumo (BL0942 con aislamiento), Matter.
 

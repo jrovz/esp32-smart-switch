@@ -49,3 +49,6 @@ tools/qemu/.cache/
 firmware/build_qemu/
 firmware/build_qemu_sin_red/
 firmware/build_qemu*.compilacion.log
+
+# Simulación de S1 con ngspice (tools/spice): binario descargado
+tools/spice/.cache/

@@ -50,6 +50,7 @@ PLACE = {
     "R1":  (40.0, 58.00, 90, "B"),
     "R2":  (40.0, 52.60, 90, "B"),
     "R3":  (40.0, 47.20, 90, "B"),
+    "R15": (38.0, 42.90, 180, "B"),    # rev. 5: en paralelo con los LED de U3 (OPTO_A-N), entre sus dos pistas
     # --- cruza la barrera (cara inferior, sobre la ranura) ---
     "U3":  (38.0, 36.00, 90, "B"),
     # --- baja tensión (arriba) ---
@@ -348,7 +349,7 @@ def silkscreen(board):
     add_text(board, "! 120 VAC", 41.0, 50.0, 1.0, bold=True)
     add_text(board, "! 120 VAC", 25.0, 57.5, 1.0, layer=pcbnew.B_SilkS, bold=True)
     add_text(board, "PLC_ESP32 V2", 40.0, 9.4, 0.9, layer=pcbnew.B_SilkS, bold=True)
-    add_text(board, "rev 0.3", 40.0, 10.9, 0.8, layer=pcbnew.B_SilkS)
+    add_text(board, "rev 0.5", 40.0, 10.9, 0.8, layer=pcbnew.B_SilkS)
 
 
 def _bbox_mm(item):
@@ -466,6 +467,8 @@ HV_ROUTES = [
     ("/S1_A", [("R1", "2"), ("R2", "1")], 0.5, "B"),
     ("/S1_B", [("R2", "2"), ("R3", "1")], 0.5, "B"),
     ("/OPTO_A", [("R3", "2"), (39.27, 44.00), ("U3", "1")], 0.5, "B"),
+    ("/OPTO_A", [("R15", "1"), (39.27, 42.90)], 0.5, "B"),     # rev. 5: R15 a la pista de U3.1
+    ("/N", [("R15", "2"), (36.73, 42.90)], 0.5, "B"),          # rev. 5: R15 a la pista de U3.2
 ]
 
 
