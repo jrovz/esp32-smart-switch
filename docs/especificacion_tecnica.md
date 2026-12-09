@@ -128,7 +128,7 @@ Alternativa futura para cargas solo resistivas: TRIAC + MOC3021 (sin ruido de cl
 
 ### 5.6 Entrada del interruptor de pared (S1)
 - El interruptor de pared conecta `L` a `S1`. Las resistencias van de S1 al optoacoplador y de ahí a `N`.
-- **U3: LTV-814S**, versión SMD estándar de 0,3" (opción S: 10,16 mm de punta a punta; Lite-On no fabrica una versión SMD ancha). La huella `SMDIP-4_W9.53mm_Clearance8mm` deja 8 mm entre los pads de los dos lados. Va montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo). **Código de pedido: Lite-On `LTV-814S-TA1-A-G`** (rango A: CTR 50–150 % a ±1 mA, frente al 20–300 % sin rango; hoja de datos rev. K).
+- **U3: LTV-814S**, versión SMD estándar de 0,3" (opción S: 10,16 mm de punta a punta; Lite-On no fabrica una versión SMD ancha). La huella `SMDIP-4_W9.53mm_Clearance8mm` deja 8 mm entre los pads de los dos lados. Va montada en la cara inferior sobre la ranura de la barrera (entrada AC, dos LED en antiparalelo). **Código de pedido: Lite-On `LTV-814S-TA1-A`** (LCSC C108051) (rango A: CTR 50–150 % a ±1 mA, frente al 20–300 % sin rango; hoja de datos rev. K).
 - **R1–R3: 3 × 39 kΩ en serie (117 kΩ en total), 1206**, calculadas para 120 V:
   - A 120 V: I ≈ 1,03 mA<sub>rms</sub>, unos 41 mW por resistencia (16 % de 0,25 W).
   - A 108 V (−10 %): I ≈ 0,92 mA<sub>rms</sub>, que es el peor caso para la detección.
@@ -206,11 +206,13 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 
 ## 8. Lista de materiales preliminar
 
+Los números de pieza de LCSC/JLCPCB de cada componente están en [`hardware/fab/bom.csv`](../hardware/fab/bom.csv).
+
 | Ref | Cant. | Componente | Encapsulado |
 |---|---|---|---|
 | U1 | 1 | ESP32-C6-MINI-1 (4 MB) | Módulo SMD |
 | U2 | 1 | AP7361C-33E | SOT-223 |
-| U3 | 1 | LTV-814S-TA1-A-G (SMD estándar, rango A) | SMDIP-4 W9,53 mm (8 mm entre pads) |
+| U3 | 1 | LTV-814S-TA1-A (SMD estándar, rango A) | SMDIP-4 W9,53 mm (8 mm entre pads) |
 | PS1 | 1 | HLK-PM01 | THT |
 | K1 | 1 | Omron G5NB-1A-E 5VDC | THT |
 | Q1 | 1 | AO3400A | SOT-23 |
@@ -235,7 +237,7 @@ Se implementan como **netclasses y reglas propias de DRC (`.kicad_dru`)**:
 | R7, R9, R10 | 3 | 10 kΩ (reset RC y pull-ups de arranque de GPIO8/GPIO9) | 0603 |
 | R8 | 1 | 1 kΩ | 0603 |
 | C1–C8 | 8 | 10 µF, 22 µF (C3/C8 en 1206 junto al módulo; C6 en 0805 en el riel de 5 V), 1 µF, 100 nF | 0603 / 0805 / 1206 |
-| LED1 | 1 | LED de estado | 0603 |
+| LED1 | 1 | LED de estado verde-amarillo, V<sub>F</sub> ≈ 2 V (un verde puro de ~3 V no encendería bien a 3,3 V con R8) | 0603 |
 | SW1 | 1 | Pulsador BOOT | SMD |
 | TP1–TP3, TP6–TP9 | 7 | Pad de prueba: rieles, UART, EN y BOOT (no se compra) | Ø1,5 mm |
 

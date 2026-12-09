@@ -479,7 +479,7 @@ para que el chip salga de reset cuando la alimentación ya es estable:
 \end{equation}
 
 \subsubsection{LED de estado}
-Con un LED verde de $V_F\approx\SI{2.0}{\volt}$\verif{} y R8 = \SI{1}{\kilo\ohm}:
+Con un LED verde-amarillo de $V_F\approx\SI{2.0}{\volt}$ (Everlight 19-217/G7C) y R8 = \SI{1}{\kilo\ohm}:
 \begin{equation}\label{eq:led}
   I_\mathrm{LED}=\frac{\SI{3.3}{\volt}-\SI{2.0}{\volt}}{\SI{1}{\kilo\ohm}}=\SI{1.3}{\milli\ampere},
 \end{equation}
@@ -581,7 +581,7 @@ R1--R3, el LED del \pieza{LTV-814S} y vuelve por el neutro. Se usa la versión S
 con la huella \texttt{SMDIP-4\_W9.53mm\_Clearance8mm}, que deja \SI{8}{\milli\meter} entre los pads de los dos lados,
 montada en la cara inferior sobre la ranura de la barrera. El LTV-814S tiene dos LED en antiparalelo y
 conduce en ambos semiciclos, con un aislamiento de \SI{5000}{\volt} eficaces durante un minuto (hoja de datos rev.~K). Se pide el rango~A
-(\pieza{LTV-814S-TA1-A-G}): CTR de \SIrange{50}{150}{\percent} a $\pm$\SI{1}{\milli\ampere}, frente al \SIrange{20}{300}{\percent} sin rango.
+(\pieza{LTV-814S-TA1-A}, LCSC C108051): CTR de \SIrange{50}{150}{\percent} a $\pm$\SI{1}{\milli\ampere}, frente al \SIrange{20}{300}{\percent} sin rango.
 
 \subsubsection{Cadena de resistencias}
 Se usan tres resistencias de \SI{39}{\kilo\ohm} en 1206, en serie ($R_T=\SI{117}{\kilo\ohm}$). La caída
@@ -1267,14 +1267,14 @@ Ref. & Cant. & Componente & Encapsulado / huella & Justificación \\
 \endfoot
 U1 & 1 & ESP32-C6-MINI-1-N4 & Módulo SMD & WiFi 6 + 802.15.4, USB nativo, huella oficial. \\
 U2 & 1 & AP7361C-33E-13 & SOT-223 & \SI{1}{\ampere}; pestaña a GND para disipar (D7). Sufijo E (1=IN, 2=GND, 3=OUT); la variante ER tiene el pinout invertido. \\
-U3 & 1 & LTV-814S-TA1-A-G & SMDIP-4 W\SI{9.53}{\milli\meter}, cara inferior & Entrada AC bidireccional; SMD estándar, rango~A (CTR \SIrange{50}{150}{\percent}); \SI{8}{\milli\meter} entre pads. \\
+U3 & 1 & LTV-814S-TA1-A & SMDIP-4 W\SI{9.53}{\milli\meter}, cara inferior & Entrada AC bidireccional; SMD estándar, rango~A (CTR \SIrange{50}{150}{\percent}); \SI{8}{\milli\meter} entre pads. \\
 PS1 & 1 & HLK-PM01 & THT & \SI{5}{\volt} / \SI{600}{\milli\ampere} aislada; margen del \SI{35}{\percent}. \\
 K1 & 1 & Omron G5NB-1A-E DC5 & THT & \SI{5}{\ampere}, perfil bajo, bobina de \SI{200}{\milli\watt}. \\
 Q1 & 1 & AO3400A & SOT-23 & Nivel lógico; $V_{DS}=\SI{1.9}{\milli\volt}$ con la bobina. \\
 D1 & 1 & 1N4148W & SOD-123 & Rueda libre para \SI{40}{\milli\ampere}. \\
 F1 & 1 & Fusible TR5 T500mA \SI{250}{\volt} & TR5 & $7\times$ la corriente de entrada; lento. \\
 RV1 & 1 & Varistor 07D241K (\SI{150}{\volt}) & Disco \SI{7}{\milli\meter} & Recorte adecuado a \SI{120}{\volt}. \\
-J1 & 1 & Bornera de 4 vías, \SI{5.08}{\milli\meter} & Phoenix MKDS 1,5 & \SI{300}{\volt}; 1=N, 2=L\_OUT, 3=L, 4=S1. \\
+J1 & 1 & Bornera de 4 vías, \SI{5.08}{\milli\meter} & DORABO DB128V-5.08-4P (equivale a Phoenix MKDS 1,5) & \SI{300}{\volt}; 1=N, 2=L\_OUT, 3=L, 4=S1. \\
 J2 & 1 & GCT USB4120-03-C (LCSC C3445864) & USB-C vertical, huella propia verificada & USB~2.0 para programar y depurar. \\
 U4 & 1 & USBLC6-2SC6 & SOT-23-6 & ESD en D+/D$-$/VBUS. \\
 D2 & 1 & MBR0530 & SOD-123 & Schottky VBUS $\rightarrow$ +5V; evita retroalimentación. \\
@@ -1290,7 +1290,7 @@ C3, C8 & 2 & \SI{22}{\micro\farad} \SI{10}{\volt} X5R & 1206 & Reserva para los 
 C6 & 1 & \SI{22}{\micro\farad} \SI{10}{\volt} X5R & 0805, cara inferior & Reserva local del riel de \SI{5}{\volt}. \\
 C4 & 1 & \SI{100}{\nano\farad} & 0603 & Desacople de alta frecuencia. \\
 C5, C7 & 2 & \SI{1}{\micro\farad} & 0603 & Filtro de S1 y reset RC. \\
-LED1 & 1 & LED verde & 0603 & Indicador de estado. \\
+LED1 & 1 & LED verde-amarillo ($V_F\approx\SI{2}{\volt}$) & 0603 & Indicador de estado; un verde puro (\SI{3}{\volt}) no encendería bien a \SI{3.3}{\volt}. \\
 SW1 & 1 & Pulsador & PTS810 & BOOT. \\
 TP1--3, TP6--9 & 7 & Pad de prueba (no se compra) & \O{} \SI{1.5}{\milli\meter} & Rieles, UART, EN y BOOT. \\
 H1--H4 & 4 & Agujero M3 (no se compra) & NPTH \O{}\SI{3.2}{\milli\meter} & Fijación en la caja 2$\times$4\,''. \\

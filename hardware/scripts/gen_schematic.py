@@ -28,6 +28,51 @@ PROJECT = "plc_esp32_v2"
 OUT_DIR = Path(__file__).resolve().parent.parent
 GRID = 2.54
 STUB = 2.54
+
+# Piezas de compra (LCSC/JLCPCB, buscadas el 2026-12-09). Se aplican en place() y
+# tienen prioridad sobre el MPN que se pase en extra.
+PIEZAS = {
+    'C1': {'MPN': 'Samsung CL21A106KAYNNNE (25 V)', 'LCSC Part': 'C15850'},
+    'C2': {'MPN': 'Samsung CL21A106KAYNNNE (25 V)', 'LCSC Part': 'C15850'},
+    'C3': {'MPN': 'Samsung CL31A226KAHNNNE (25 V)', 'LCSC Part': 'C12891'},
+    'C4': {'LCSC Part': 'C14663'},
+    'C5': {'LCSC Part': 'C15849'},
+    'C6': {'MPN': 'Samsung CL21A226MAQNNNE (25 V)', 'LCSC Part': 'C45783'},
+    'C7': {'LCSC Part': 'C15849'},
+    'C8': {'MPN': 'Samsung CL31A226KAHNNNE (25 V)', 'LCSC Part': 'C12891'},
+    'C9': {'LCSC Part': 'C14663'},
+    'D1': {'LCSC Part': 'C81598'},
+    'D2': {'LCSC Part': 'C82046'},
+    'F1': {'MPN': 'Littelfuse 37205000001 (TR5 T500mA 250 V)', 'LCSC Part': 'C142835'},
+    'J1': {'MPN': 'DORABO DB128V-5.08-4P-GN-S (300 V 16 A; equivalente a Phoenix MKDS 1,5/4-5,08)', 'LCSC Part': 'C2915641'},
+    'J3': {'LCSC Part': 'C160392'},
+    'K1': {'MPN': 'Omron G5NB-1A-E-DC5V', 'LCSC Part': 'C48746'},
+    'LED1': {'MPN': 'Everlight 19-217/G7C-AN1P2/6T (verde-amarillo, Vf ~2 V)', 'LCSC Part': 'C2986030'},
+    'PS1': {'LCSC Part': 'C209903'},
+    'Q1': {'LCSC Part': 'C20917'},
+    'R1': {'MPN': 'UNI-ROYAL 1206W4F3902T5E', 'LCSC Part': 'C18008'},
+    'R2': {'MPN': 'UNI-ROYAL 1206W4F3902T5E', 'LCSC Part': 'C18008'},
+    'R3': {'MPN': 'UNI-ROYAL 1206W4F3902T5E', 'LCSC Part': 'C18008'},
+    'R4': {'LCSC Part': 'C25819'},
+    'R5': {'LCSC Part': 'C25803'},
+    'R6': {'LCSC Part': 'C22775'},
+    'R7': {'LCSC Part': 'C25804'},
+    'R8': {'LCSC Part': 'C21190'},
+    'R9': {'LCSC Part': 'C25804'},
+    'R10': {'LCSC Part': 'C25804'},
+    'R11': {'LCSC Part': 'C23186'},
+    'R12': {'LCSC Part': 'C23186'},
+    'R13': {'LCSC Part': 'C23162'},
+    'R14': {'LCSC Part': 'C23162'},
+    'R15': {'LCSC Part': 'C23162'},
+    'RV1': {'MPN': 'VDR-07D241K', 'LCSC Part': 'C283926'},
+    'SW1': {'MPN': 'C&K PTS810SJM250SMTRLFS', 'LCSC Part': 'C116501'},
+    'U1': {'LCSC Part': 'C5736265'},
+    'U2': {'LCSC Part': 'C500795'},
+    'U3': {'MPN': 'Lite-On LTV-814S-TA1-A (rango A: CTR 50-150 % a ±1 mA)', 'LCSC Part': 'C108051'},
+    'U4': {'LCSC Part': 'C7519'},
+    'U5': {'LCSC Part': 'C6650'},
+}
 NS = uuid.UUID("6f1c2d3e-0000-4000-8000-00000000e532")  # espacio fijo -> UUID estables entre regeneraciones
 
 POWER_NETS = {"GND", "+5V", "+3V3"}
@@ -220,6 +265,7 @@ class Sheet:
 
     def place(self, lib_id, ref, value, x, y, rot=0, footprint=None, extra=None, in_bom=True):
         x, y = snap(x), snap(y)
+        extra = {**(extra or {}), **PIEZAS.get(ref, {})}
         sym = self._lib(lib_id)
         node = ["symbol", ["lib_id", Q(lib_id)], ["at", x, y, rot], ["unit", 1], ["body_style", 1],
                 ["exclude_from_sim", "no"], ["in_bom", "yes" if in_bom else "no"], ["on_board", "yes"],
@@ -483,7 +529,7 @@ def build() -> Sheet:
            "A5": "CC1", "B5": "CC2", "A6": "USB_DP", "B6": "USB_DP", "A7": "USB_DM", "B7": "USB_DM"}
     s.part("plc_esp32_v2:USB4120-03-C", "J2", "USB4120-03-C", 255, 352, usb,
            footprint="plc_esp32_v2:USB_C_Receptacle_GCT_USB4120-03-C_Vertical",
-           extra={"MPN": "GCT USB4120-03-C", "LCSC": "C3445864"})
+           extra={"MPN": "GCT USB4120-03-C", "LCSC Part": "C3445864"})
     s.part("Device:R", "R11", "5k1", 295, 345, {"1": "CC1", "2": "GND"}, footprint=FP_R0603)
     s.part("Device:R", "R12", "5k1", 310, 345, {"1": "CC2", "2": "GND"}, footprint=FP_R0603)
     s.text("R11/R12: 5,1 k a GND en CC1/CC2 (dispositivo USB-C: el cargador entrega VBUS)", 285, 372, size=1.27)
